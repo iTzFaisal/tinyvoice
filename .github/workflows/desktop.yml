@@ -2,6 +2,9 @@ name: Desktop
 
 on:
   push:
+    paths-ignore:
+      - 'landing/**'
+      - '.github/workflows/pages.yml'
   pull_request:
   workflow_dispatch:
 

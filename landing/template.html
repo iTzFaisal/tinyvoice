@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en" data-type="software" data-ground="sky" data-radius="round" data-buttons="pill" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="site-kind" content="software">
+  <meta name="page-type" content="software">
+  <title>TinyVoice — Voice typing in any app</title>
+  <meta name="description" content="Dictate into any app on macOS, Windows or Linux. TinyVoice turns your voice into text on your computer, even offline. Free and open source.">
+  <meta name="theme-color" content="#10161f">
+  <meta property="og:title" content="TinyVoice — Voice typing in any app">
+  <meta property="og:description" content="Press a shortcut and speak. TinyVoice puts your words at the cursor.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/tinyvoice.png">
+  <link rel="preload" href="assets/fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/system.css">
+  <link rel="stylesheet" href="assets/layout/layout.css">
+  <link rel="stylesheet" href="assets/motion/motion.css">
+  <link rel="stylesheet" href="assets/moments/counter-rolls/moment.css">
+  <link rel="stylesheet" href="site.css">
+  <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a href="#top" class="skip-link">@ArrowDown@ TinyVoice</a>
+    <a href="#top" class="nav__logo"><img src="assets/tinyvoice.png" width="32" height="32" alt="">TinyVoice</a>
+    <nav class="nav__links">
+      <button class="pages-toggle" aria-controls="pages" aria-expanded="false" data-label="menu">@List@</button>
+      <div class="nav-pages" id="pages">
+        <a class="nav__link" href="#features" data-t="features"></a>
+        <a class="nav__link" href="#languages" data-t="languages"></a>
+        <a class="nav__link" href="#faq" data-t="faq"></a>
+        <a class="nav__link" href="#support" data-t="supportNav"></a>
+        <a class="nav__link github" href="https://github.com/itskabanov/tinyvoice" target="_blank" rel="noopener">GitHub <span class="stars" dir="ltr">@Star@ <span id="stars">1</span></span></a>
+      </div>
+      <div class="switcher">
+        <button aria-expanded="false" aria-controls="locales" data-label="language">@Globe@ <span id="active-language">EN</span></button>
+        <div class="popup" id="locales" hidden></div>
+      </div>
+      <a class="download-link" href="#download" data-t="download"></a>
+    </nav>
+  </div>
+</header>
+<main id="top">
+  <section class="hero hero--split" data-enter>
+    <div class="wrap">
+      <div class="hero-text grid hero__grid">
+        <div class="hero__text span-6">
+          <h1 id="hero-h"><span data-t="title"></span> <span data-t="accent"></span></h1>
+          <p class="hero__lead" data-t="lead"></p>
+          <div class="btn-row">
+            <div class="split">
+              <a class="primary" href="#download">@DownloadSimple@ <span data-t="download"></span></a>
+              <button class="picker" aria-controls="packages" aria-expanded="false" data-label="choose">@CaretDown@</button>
+              <div id="packages" class="popup" hidden></div>
+            </div>
+          </div>
+          <div class="cost"><span data-t="free"></span><span class="platform-note" dir="ltr"></span></div>
+        </div>
+        <div class="hero__media span-6">
+          <div class="app" id="preview" role="group" aria-label="TinyVoice">
+            <div class="app-title">
+              <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+              <b dir="ltr"><img src="assets/tinyvoice.png" width="26" height="26" alt="">TinyVoice</b>
+              <div class="toolset">
+                <button data-panel="history" data-label="history">@ClockCounterClockwise@</button>
+                <button data-panel="settings" data-label="settings">@GearSix@</button>
+              </div>
+            </div>
+            <div class="voice">
+              <canvas aria-hidden="true"></canvas>
+              <button class="mic" data-play data-label="pause">@Microphone@</button>
+            </div>
+            <div class="record-status"><strong id="state" data-t="listening"></strong><span class="timer" dir="ltr"><i></i><time>00:01</time></span></div>
+            <div class="chat">
+              <div class="bubble"><span id="transcript" data-t="line1"></span><button data-label="copy" id="copy">@Copy@</button></div>
+            </div>
+            <div class="app-dock">
+              <button class="pause" data-play data-label="pause">@Pause@</button>
+              <span>@Microphone@ <span data-t="system"></span></span>
+              <a href="#languages"><span class="flag"></span><span id="speech-language"></span>@CaretDown@</a>
+            </div>
+            <div class="overlay" hidden>
+              <div><strong></strong><button data-close data-label="close">@X@</button></div>
+              <div id="panel"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="facts">
+        <div>@ShieldCheck@ <div><h3 data-t="offline"></h3></div></div>
+        <a href="#languages">@Translate@ <div><h3 data-t="multilingual"></h3></div></a>
+        <a href="https://github.com/itskabanov/tinyvoice/blob/main/LICENSE">@Code@ <div><h3 data-t="opensource"></h3></div></a>
+      </div>
+    </div>
+  </section>
+  <section id="features" class="section">
+    <div class="wrap">
+      <h2 data-t="featuresTitle"></h2>
+      <div class="columns feature-grid">
+        <div class="feature-list">
+          <button data-feature="key" aria-pressed="true">@Keyboard@ <span><b data-t="keyTitle"></b><span data-t="keyText"></span></span></button>
+          <button data-feature="bar" aria-pressed="false">@Waveform@ <span><b data-t="barTitle"></b><span data-t="barText"></span></span></button>
+          <button data-feature="paste" aria-pressed="false">@CursorText@ <span><b data-t="pasteTitle"></b><span data-t="pasteText"></span></span></button>
+          <button data-feature="file" aria-pressed="false">@FileAudio@ <span><b data-t="fileTitle"></b><span data-t="fileText"></span></span></button>
+        </div>
+        <div class="scene" data-visual>
+          <div data-fx="fluted-glass" data-fx-params='{"speed":0}' aria-hidden="true"></div>
+          <div class="illustration" id="key" dir="ltr"></div>
+          <div class="illustration" id="bar" hidden><div class="recorder"><p data-t="line1"></p><div dir="ltr">@X@<div class="mini-wave"></div>00:04 <i>@Stop@</i></div></div></div>
+          <div class="illustration" id="paste" hidden><div class="note">@NotePencil@<p data-t="line3"></p></div></div>
+          <div class="illustration" id="file" hidden><div class="audio-file">@FileAudio@<div dir="ltr">MP3 · WAV · M4A · FLAC · OGG</div>@ArrowDown@<p data-t="line2"></p></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="section" id="languages">
+    <div class="wrap">
+      <div class="columns">
+        <div class="intro">
+          <h2 data-t="languagesTitle"></h2>
+          <p data-t="languageText"></p>
+          <div class="stats" data-moment="counter-rolls">
+            <div><b class="t-stat">76</b><span data-t="variants"></span></div>
+            <div><b class="t-stat">37</b><span data-t="packs"></span></div>
+          </div>
+        </div>
+        <div class="language-card">
+          <label>@MagnifyingGlass@<input type="search" id="search" autocomplete="off" data-label="search"></label>
+          <ul id="catalog" tabindex="0" data-label="languages"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <div class="question-title">
+        <h2 id="faq-title" data-t="faqTitle"></h2>
+        <a class="repo" href="https://github.com/itskabanov/tinyvoice#first-dictation" target="_blank" rel="noopener"><span data-t="guide"></span>@ArrowUpRight@</a>
+      </div>
+      <div class="questions">
+        <details name="answer" open><summary>@LockKey@ <span data-t="q2"></span>@CaretDown@</summary><p data-t="a2"></p></details>
+        <details name="answer"><summary>@CloudSlash@ <span data-t="q3"></span>@CaretDown@</summary><p data-t="a3"></p></details>
+        <details name="answer"><summary>@CheckCircle@ <span data-t="q1"></span>@CaretDown@</summary><p data-t="a1"></p></details>
+        <details name="answer"><summary>@CursorText@ <span data-t="q4"></span>@CaretDown@</summary><p data-t="a4"></p></details>
+        <details name="answer"><summary>@DownloadSimple@ <span data-t="q5"></span>@CaretDown@</summary><p data-t="a5"></p></details>
+      </div>
+    </div>
+  </section>
+  <section class="section" id="support" aria-labelledby="support-title">
+    <div class="wrap">
+      <div class="fund">
+        <div class="gram" aria-hidden="true">@Waveform@</div>
+        <h2 id="support-title" data-t="support"></h2>
+        <p data-t="supportText"></p>
+        <div class="wallet-info">
+          <code class="account" dir="ltr">WALLET_ADDRESS</code>
+          <div class="wallet-actions">
+            <button type="button" class="copy-address">@Copy@ <span role="status" data-t="copyAddress"></span></button>
+            <button type="button" id="show-qr" aria-haspopup="dialog">@QrCode@ <span data-t="qr"></span></button>
+          </div>
+        </div>
+        <small class="attribution" data-t="credit"></small>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="closing" id="download">
+  <div class="wrap">
+    <div class="columns">
+      <div class="intro">
+        <img alt="" width="80" height="80" src="assets/tinyvoice.png">
+        <h2 data-t="bottom"></h2>
+        <a id="release" class="repo" href="RELEASE_URL">@Stack@ <span data-t="version"></span> <bdi id="version">RELEASE_VERSION</bdi> @ArrowUpRight@</a>
+      </div>
+      <div id="all-downloads">
+        <a href="https://github.com/itskabanov/tinyvoice/releases/latest" data-t="download"></a>
+      </div>
+    </div>
+    <div class="credits">
+      <div class="signature">
+        <a class="footer-brand" href="#top" dir="ltr"><img src="assets/tinyvoice.png" alt="" width="40" height="40">TinyVoice</a>
+        <a href="https://github.com/itskabanov"><span data-t="author"></span> Ivan Kabanov</a>
+      </div>
+      <div class="foot-group">
+        <strong data-t="product"></strong>
+        <a href="#features" data-t="features"></a>
+        <a href="#languages" data-t="languages"></a>
+        <a href="#faq" data-t="faq"></a>
+      </div>
+      <div class="foot-group">
+        <strong data-t="project"></strong>
+        <a href="#support" data-t="support"></a>
+        <a href="https://github.com/itskabanov/tinyvoice/releases" data-t="releases"></a>
+        <a href="https://github.com/itskabanov/tinyvoice#first-dictation" data-t="guide"></a>
+      </div>
+      <div class="foot-group">
+        <strong>GitHub</strong>
+        <a href="https://github.com/itskabanov/tinyvoice">@GithubLogo@ <span data-t="source"></span></a>
+        <a href="https://github.com/dkaraush/tinyasr">@Waveform@ tinyasr</a>
+        <a href="https://github.com/itskabanov/tinyvoice/blob/main/LICENSE">Apache 2.0 @ArrowUpRight@</a>
+      </div>
+      <a class="to-top" href="#top" data-label="top">@ArrowUp@</a>
+    </div>
+  </div>
+</footer>
+<dialog id="gram-dialog" aria-labelledby="gram-heading">
+  <div class="qr-card">
+    <div class="qr-paper">
+      <h2 tabindex="-1" autofocus id="gram-heading"><span class="qr-gem" aria-hidden="true"></span>GRAM</h2>
+    <button class="dismiss" data-label="close">@X@</button>
+      <img src="assets/gram-qr.svg" width="287" height="287" alt="GRAM QR">
+    </div>
+    <div class="qr-bottom">
+      <code class="account" dir="ltr">WALLET_ADDRESS</code>
+      <button type="button" class="copy-address">@Copy@ <span role="status" data-t="copyAddress"></span></button>
+    </div>
+  </div>
+</dialog>
+<script type="module" src="main.js"></script>
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+</body>
+</html>
