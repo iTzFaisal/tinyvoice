@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { languages, translations, seo } from './locales.mjs'
 import { version, repository, installers, release } from './platform.mjs'
 
@@ -6,7 +7,8 @@ const origin = 'https://' + readFileSync('CNAME', 'utf8').trim()
 const address = readFileSync('assets/gram-qr.svg', 'utf8').match(
   /<title>([A-Za-z0-9_-]{48})<\/title>/,
 )[1]
-const template = readFileSync('template.html', 'utf8')
+const cssVersion = createHash('sha256').update(readFileSync('site.css')).digest('hex').slice(0, 12)
+const template = readFileSync('template.html', 'utf8').replace('href="site.css"', 'href="site.css?v=' + cssVersion + '"')
 const locales = Object.keys(languages)
 const urlFor = (lang) => origin + '/' + (lang ? lang + '/' : '')
 const alternates = [...locales.map((code) => [code, urlFor(code)]), ['x-default', urlFor()]]

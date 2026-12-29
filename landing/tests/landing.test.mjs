@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { installers, platform, packagesFor } from '../platform.mjs'
 import { formatStars, parseRelease, parseStars } from '../github.mjs'
 import { languages, seo, translations } from '../locales.mjs'
@@ -92,7 +93,7 @@ for (const lang of Object.keys(languages)) {
     assert.equal(wallet, 'UQC2Zg72IAKewj2icvbM7HJw58I5s7Mxs6ouTjug4KYntIpK')
     assert.equal(html.split('</span><span>').join('').split(wallet).length, 3)
     for (const [, file] of html.matchAll(
-      /(?:href|src)="\/(assets\/[^"#]+|[a-z]+\.(?:js|css))["#]/g,
+      /(?:href|src)="\/(assets\/[^"?#]+|[a-z]+\.(?:js|css))["?#]/g,
     ))
       assert.ok(existsSync('dist/' + file), file)
     assert.equal(
@@ -101,3 +102,10 @@ for (const lang of Object.keys(languages)) {
     )
   })
 }
+
+test('All pages request the current stylesheet through the CDN', () => {
+  const hash = createHash('sha256').update(readFileSync('dist/site.css')).digest('hex')
+  for (const path of ['', ...Object.keys(languages).map((code) => code + '/')]) {
+    assert.ok(text(path + 'index.html').includes('href="/site.css?v=' + hash.slice(0, 12) + '"'))
+  }
+})
