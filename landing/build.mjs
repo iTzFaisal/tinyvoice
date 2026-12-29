@@ -156,6 +156,7 @@ function page(lang, t, root = false) {
 }
 if (output !== '.') {
   mkdirSync(output, { recursive: true })
+  cpSync('verification',output,{recursive:true})
   const key = readFileSync('indexnow.txt', 'utf8').trim()
   if (!/^[a-f0-9]{32}$/.test(key)) throw new Error('Invalid IndexNow key')
   writeFileSync(output + '/' + key + '.txt', key)

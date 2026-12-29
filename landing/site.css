@@ -307,7 +307,7 @@ main > section.hero > .wrap:not(.grid) {
   flex: none;
   align-items: stretch;
   border-radius: 44px;
-  background: #118bef;
+  background: #0874da;
   color: white;
   font-size: 17px;
   font-weight: 550;
@@ -382,10 +382,6 @@ main > section.hero > .wrap:not(.grid) {
 .primary:focus-visible {
   outline-offset: -4px;
   outline: 2px solid #fff;
-}
-.picker:focus:not(:focus-visible),
-.primary:focus:not(:focus-visible) {
-  outline: none;
 }
 #packages small {
   font-size: 13px;
@@ -633,7 +629,7 @@ main > section.hero > .wrap:not(.grid) {
   gap: 14px;
   color: #d7e2f0;
 }
-.facts h3 {
+.facts span {
   font: 490 clamp(15px, 1.35vw, 19px)/1.4 var(--font-text);
   letter-spacing: -0.02em;
 }
@@ -807,7 +803,6 @@ kbd {
   place-items: center;
   font: 500 5cqw var(--font-text);
   letter-spacing: -0.04em;
-  transform: rotate(-4deg);
 }
 kbd:last-child {
   min-width: 34cqw;
@@ -1287,7 +1282,7 @@ footer.closing {
   .facts .ic {
     font-size: 19px;
   }
-  .facts h3 {
+  .facts span {
     font-size: 13px;
     text-wrap: balance;
   }
@@ -1521,7 +1516,7 @@ main > section#support {
   color: white;
 }
 .wallet-actions .copy-address {
-  background: #1089ed;
+  background: #0874da;
 }
 .wallet-actions button:hover {
   filter: brightness(1.12);
@@ -1666,7 +1661,7 @@ body:has(#gram-dialog[open]) {
   width: 100%;
   min-height: 49px;
   border-radius: 40px;
-  background: #1089ed;
+  background: #0874da;
   color: white;
   font-size: 16px;
   display: flex;
@@ -1778,6 +1773,8 @@ body:has(#gram-dialog[open]) {
     text-align: center;
   }
   .closing .intro img {
+    display: block;
+    margin-inline: auto;
     width: 54px;
     height: 54px;
     margin-bottom: 10px;
@@ -1894,10 +1891,30 @@ body:has(#gram-dialog[open]) {
     transition: none !important;
   }
 }
-main:focus,
-main > section:focus,
-footer.closing:focus {
-  outline: none;
+main:focus-visible,
+main > section:focus-visible,
+footer.closing:focus-visible {
+  outline-offset: -3px;
+  outline: 2px solid var(--accent);
+}
+:where(button,summary,input,a):focus-visible {
+  scroll-margin-block: calc(var(--nav) + 12px);
+}
+@media (max-width: 639px) {
+  .app .toolset button, .app .pause, .app #copy, .app-dock a {
+    position: relative;
+  }
+  .app .toolset button:after, .app .pause:after, .app #copy:after, .app-dock a:after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%,-50%);
+    min-width: 32px;
+    min-height: 40px;
+    width: 100%;
+  }
+  .app .toolset button {width: max(32px,7.15cqw)}
+  .app .toolset {justify-self: end}
 }
 .switcher .locale {
   display: flex;
