@@ -1,0 +1,8 @@
+.vendor/
+dist/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/
+
+src/assets/update-duck.json

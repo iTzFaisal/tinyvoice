@@ -1,0 +1,103 @@
+TinyVoice
+Copyright 2026 Ivan Kabanov
+https://github.com/itskabanov
+
+TinyVoice includes the tinyasr speech recognition library and models by
+dkaraush and contributors, distributed under the Apache License 2.0.
+https://github.com/dkaraush/tinyasr
+
+The Uzbek model was trained in collaboration with kotib.ai.
+Models were trained primarily on YODAS v3 (ESPnet, CC BY 3.0).
+https://huggingface.co/datasets/espnet/yodas3
+
+All sticker animations in TinyVoice come from Telegram and belong to
+their respective creators. These assets are not covered by the Apache
+License for the TinyVoice source code.
+
+UpdateDuck
+Source: Telegram sticker UpdateDuck_AgAD6zEAAt4tWVU.tgs
+Asset: src/assets/update-duck.json (decompressed original animation)
+
+TeleLakelGramLogo
+Source: Telegram sticker TeleLakelGramLogo_AgADz7AAAuHtmEk.tgs
+Asset: src/assets/gram-logo.json (decompressed original animation)
+
+The Twemoji Country Flags font is included unchanged from TalkJS's
+country-flag-emoji-polyfill. It is a subset of Twemoji Mozilla.
+Flag artwork by Twitter, Inc. and other contributors, licensed under
+Creative Commons Attribution 4.0 International.
+https://github.com/talkjs/country-flag-emoji-polyfill
+https://github.com/twitter/twemoji
+https://creativecommons.org/licenses/by/4.0/
+
+Voice activity detection uses Silero VAD.
+https://github.com/snakers4/silero-vad
+
+Symphonia 0.5.5 by Philip Deljanov and contributors is distributed
+under the Mozilla Public License 2.0.
+https://www.mozilla.org/MPL/2.0/
+https://github.com/pdeljanov/Symphonia/tree/v0.5.5
+
+qrcode.react
+
+ISC License
+
+Copyright (c) 2015, Paul O’Shannessy
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+The following components are distributed under the MIT License.
+
+open
+Copyright © 2015 Sebastian Thiel
+
+QR Code Generator
+Copyright (c) Project Nayuki
+
+Rust File Dialog
+Copyright (c) 2022 Bartłomiej Maryńczak
+
+Silero VAD
+Copyright (c) 2020-present Silero Team
+
+Phosphor Icons
+Copyright (c) 2020 Phosphor Icons
+
+Lottie for Web
+Copyright (c) 2015 Bodymovin
+
+React, React DOM and Scheduler
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+country-flag-emoji-polyfill
+Copyright (c) 2022 TalkJS
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

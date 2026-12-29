@@ -1,0 +1,40 @@
+{
+  "name": "tinyvoice",
+  "version": "0.1.6",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "prepare": "node scripts/prepare.mjs",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "web": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "web:build": "tsc --noEmit && vite build",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run web:build && npm test && cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:ui": "playwright test",
+    "test:upgrade": "node scripts/manifest.mjs src-tauri/target/release/bundle/macos --test-macos && UPDATE_MANIFEST=target/release/bundle/macos/local-check.json cargo test --locked --manifest-path src-tauri/Cargo.toml signed_macos_bundle_installs_in_isolation -- --ignored",
+    "release": "tauri build --config src-tauri/tauri.release.conf.json",
+    "build:mac": "node scripts/macos-local.mjs"
+  },
+  "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
+    "@tauri-apps/api": "^2.13.0",
+    "country-flag-emoji-polyfill": "^0.1.10",
+    "lottie-web": "^5.13.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "vite": "^7.3.8"
+  },
+  "author": "Ivan Kabanov (https://github.com/itskabanov)",
+  "repository": "github:itskabanov/tinyvoice"
+}

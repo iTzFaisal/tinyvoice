@@ -1,0 +1,15 @@
+# Reporting a security issue
+
+Please use GitHub’s **Report a vulnerability** button on the Security tab if private reporting is enabled. Otherwise, contact [Ivan Kabanov](https://github.com/itskabanov) through a private channel listed on his profile. A public issue asking for a private contact is fine. Keep reproduction details and personal data out of that issue.
+
+Include the TinyVoice version, operating system, affected feature and the smallest safe reproduction. Use synthetic speech in place of personal recordings.
+
+## Data boundaries
+
+- The native process opens the selected microphone for a dictation. tinyasr processes samples in memory. TinyVoice does not save audio files.
+- The main window holds up to 100 transcripts in memory. Closing the window keeps this session alive. Clear history or quit to discard the entries.
+- The system clipboard receives the final text. Clearing history does not clear the clipboard, other apps, clipboard managers or OS clipboard sync.
+- The app stores language, microphone name, shortcut and feature settings in its local configuration directory. Model files live in the app data directory or the application bundle.
+- Model downloads go to GitHub. Checks request the public tinyasr file catalog. Downloads reveal which file was requested and ordinary network metadata such as the originating IP address. The updater sends no recordings or transcripts.
+- Automatic model updates trust the upstream GitHub repository over HTTPS. The app checks Git object IDs and model compatibility before activation. These checks do not authenticate the model publisher independently of GitHub. Turn off **Update models automatically** to keep the currently installed versions.
+- Application updates use the stable GitHub release feed for `itskabanov/tinyvoice`. The updater accepts only newer versions and requires packages signed with the configured key. It verifies the signed version and package on download and again before installation. The downloaded package is held in a temporary file until quit. Turning off **Update the app automatically** discards the pending package and stops future app checks. No speech or transcript is sent to the release service.

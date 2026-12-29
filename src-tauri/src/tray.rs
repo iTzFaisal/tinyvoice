@@ -1,0 +1,161 @@
+use crate::{AppState, LOCALES, Preferences, audio, models, show, ui_language};
+use tauri::{
+    AppHandle, Emitter, Manager, State,
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
+    tray::{TrayIconBuilder, TrayIconEvent},
+};
+
+fn title(value: &str) -> String {
+    value.replace('&', "&&")
+}
+
+fn build(
+    app: &AppHandle,
+    prefs: &Preferences,
+    labels: &[(String, String)],
+    inputs: &[String],
+    busy: bool,
+) -> tauri::Result<Menu<tauri::Wry>> {
+    let locale = ui_language(prefs);
+    let t = &LOCALES[&locale];
+    let label = |id: &str| t[id].as_str().unwrap_or_default().to_string();
+    let item = |id: &str, enabled: bool, key: Option<&str>| {
+        MenuItem::with_id(app, id, label(id), enabled, key)
+    };
+    let mic = if prefs.device.is_empty() {
+        audio::default_name().unwrap_or_else(|| label("mic"))
+    } else {
+        prefs.device.clone()
+    };
+    let microphones = Submenu::new(app, title(&mic), !busy)?;
+    let system = CheckMenuItem::with_id(
+        app,
+        "device:",
+        label("system"),
+        true,
+        prefs.device.is_empty(),
+        None::<&str>,
+    )?;
+    microphones.append(&system)?;
+    for name in inputs {
+        let option = CheckMenuItem::with_id(
+            app,
+            format!("device:{name}"),
+            title(name),
+            true,
+            prefs.device == *name,
+            None::<&str>,
+        )?;
+        microphones.append(&option)?;
+    }
+    let lang = labels
+        .iter()
+        .find(|(code, _)| code == &prefs.lang)
+        .map(|(_, name)| title(name))
+        .unwrap_or_else(|| label("language"));
+    let languages = Submenu::new(app, lang, !busy && !labels.is_empty())?;
+    let installed = models::installed(app);
+    let mut separated = false;
+    for (code, name) in labels {
+        let local = installed.contains(code);
+        if !local && !separated {
+            languages.append(&PredefinedMenuItem::separator(app)?)?;
+            separated = true;
+        }
+        let name = if local {
+            title(name)
+        } else {
+            format!("{}  ↓", title(name))
+        };
+        let option = CheckMenuItem::with_id(
+            app,
+            format!("lang:{code}"),
+            name,
+            true,
+            code == &prefs.lang,
+            None::<&str>,
+        )?;
+        languages.append(&option)?;
+    }
+    let version = MenuItem::with_id(
+        app,
+        "version",
+        format!("{} {}", label("version"), app.package_info().version),
+        false,
+        None::<&str>,
+    )?;
+    Menu::with_items(
+        app,
+        &[
+            &item("open", true, Some("CmdOrCtrl+Comma"))?,
+            &item("startRecording", !busy, None)?,
+            &item("file", !busy, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &microphones,
+            &languages,
+            &PredefinedMenuItem::separator(app)?,
+            &version,
+            &item("check", true, None)?,
+            &item("quit", true, Some("CmdOrCtrl+Q"))?,
+        ],
+    )
+}
+
+#[tauri::command]
+pub fn refresh_tray(
+    app: AppHandle,
+    state: State<AppState>,
+    labels: Vec<(String, String)>,
+    inputs: Vec<String>,
+    busy: bool,
+) -> Result<(), &'static str> {
+    let prefs = state.prefs.lock().unwrap().clone();
+    let tray = app.tray_by_id("tinyvoice").ok_or("saveError")?;
+    let menu = build(&app, &prefs, &labels, &inputs, busy).map_err(|_| "saveError")?;
+    tray.set_menu(Some(menu)).map_err(|_| "saveError")
+}
+
+pub fn setup(app: &tauri::App) -> tauri::Result<()> {
+    let prefs = app.state::<AppState>().prefs.lock().unwrap().clone();
+    let tray = TrayIconBuilder::with_id("tinyvoice");
+    let tray = if cfg!(target_os = "macos") {
+        tray.icon_templated(tauri::image::Image::from_bytes(include_bytes!(
+            "../icons/tray.png"
+        ))?)
+    } else {
+        tray.icon(app.default_window_icon().unwrap().clone())
+    };
+    tray.tooltip("TinyVoice")
+        .menu(&build(app.handle(), &prefs, &[], &[], false)?)
+        .on_tray_icon_event(|tray, event| {
+            if matches!(event, TrayIconEvent::Enter { .. }) {
+                let _ = tray.app_handle().emit_to("main", "refresh-inputs", ());
+            }
+        })
+        .on_menu_event(|app, event| {
+            let id = event.id.as_ref();
+            match id {
+                "quit" => app.exit(0),
+                "open" => show(app, "dictate"),
+                "check" => {
+                    show(app, "settings");
+                    crate::releases::check(app, true);
+                }
+                "startRecording" | "file" => {
+                    show(app, "dictate");
+                    let _ = app.emit_to("main", "tray-action", id);
+                }
+                _ if id.starts_with("device:") || id.starts_with("lang:") => {
+                    if let Some(lang) = id.strip_prefix("lang:")
+                        && !models::installed(app).iter().any(|l| l == lang)
+                    {
+                        show(app, "dictate");
+                    }
+                    let _ = app.emit_to("main", "tray-action", id);
+                }
+                _ => {}
+            }
+        })
+        .build(app)?;
+    Ok(())
+}

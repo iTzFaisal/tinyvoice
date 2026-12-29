@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a reproducible problem in TinyVoice
+body:
+  - type: markdown
+    attributes:
+      value: Please remove private transcripts, audio and device identifiers before posting.
+  - type: input
+    id: version
+    attributes:
+      label: TinyVoice version or commit
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system, version and processor
+      description: On Linux, include the desktop environment and X11 or Wayland.
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Interface and dictation languages
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Include the shortcut, microphone type and destination app if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+    validations:
+      required: true

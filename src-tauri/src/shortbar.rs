@@ -1,0 +1,161 @@
+use crate::{AppState, store};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::Ordering;
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+};
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Size {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Position {
+    x: f64,
+    y: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Shortbar {
+    size: Size,
+    position: Option<Position>,
+}
+
+fn axis(start: i32, total: u32, size: u32, fraction: f64) -> i32 {
+    start + (total.saturating_sub(size) as f64 * fraction.clamp(0., 1.)).round() as i32
+}
+
+fn relative(start: i32, total: u32, size: u32, position: i32) -> f64 {
+    ((position - start) as f64 / total.saturating_sub(size).max(1) as f64).clamp(0., 1.)
+}
+
+#[cfg(target_os = "macos")]
+pub fn configure(window: &WebviewWindow) -> tauri::Result<()> {
+    use objc2_app_kit::{NSWindow, NSWindowAnimationBehavior};
+    let native = window.ns_window()?.cast::<NSWindow>();
+    unsafe { (*native).setAnimationBehavior(NSWindowAnimationBehavior::None) };
+    Ok(())
+}
+
+pub fn place(window: &WebviewWindow, bar: Shortbar) {
+    let app = window.app_handle();
+    let display = app
+        .cursor_position()
+        .ok()
+        .and_then(|pt| app.monitor_from_point(pt.x, pt.y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    let (width, height) = match bar.size {
+        Size::Small => (200., 78.),
+        Size::Medium => (350., 84.),
+        Size::Large => (446., 164.),
+    };
+    if let Some(monitor) = display {
+        let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        let w = (width * scale).round() as u32;
+        let h = (height * scale).round() as u32;
+        let x = axis(
+            area.position.x,
+            area.size.width,
+            w,
+            bar.position.map_or(0.5, |p| p.x),
+        );
+        let y = if let Some(p) = bar.position {
+            axis(area.position.y, area.size.height, h, p.y)
+        } else {
+            axis(
+                area.position.y,
+                area.size.height,
+                h + (18. * scale).round() as u32,
+                1.,
+            )
+        };
+        let size = PhysicalSize::new(w, h);
+        let origin = PhysicalPosition::new(x, y);
+        let resize = window.outer_size().ok() != Some(size);
+        if resize {
+            let _ = window.set_size(size);
+        }
+        if resize || window.outer_position().ok() != Some(origin) {
+            let _ = window.set_position(origin);
+        }
+    } else {
+        let _ = window.set_size(LogicalSize::new(width, height));
+    }
+}
+
+pub fn show(app: &AppHandle, bar: Shortbar) {
+    if let Some(window) = app.get_webview_window("meter") {
+        place(&window, bar);
+        let _ = window.emit("shortbar", bar);
+        let _ = window.show();
+    }
+}
+
+#[tauri::command]
+pub fn drag_meter(
+    window: WebviewWindow,
+    state: tauri::State<AppState>,
+) -> Result<(), &'static str> {
+    if window.label() != "meter" {
+        return Err("saveError");
+    }
+    state.dragging.store(true, Ordering::Release);
+    window.start_dragging().map_err(|_| "saveError")
+}
+
+fn position(window: &WebviewWindow) -> Option<Position> {
+    let monitor = window.current_monitor().ok()??;
+    let area = monitor.work_area();
+    let pt = window.outer_position().ok()?;
+    let size = window.outer_size().ok()?;
+    Some(Position {
+        x: relative(area.position.x, area.size.width, size.width, pt.x),
+        y: relative(area.position.y, area.size.height, size.height, pt.y),
+    })
+}
+
+pub fn hide(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("meter") else {
+        return;
+    };
+    let state = app.state::<AppState>();
+    if state.dragging.swap(false, Ordering::AcqRel)
+        && let Some(pos) = position(&window)
+    {
+        let mut prefs = state.prefs.lock().unwrap();
+        let mut updated = prefs.clone();
+        updated.shortbar.position = Some(pos);
+        if store(&state.path, &updated).is_ok() {
+            *prefs = updated;
+            let _ = app.emit_to("main", "shortbar", prefs.shortbar);
+        } else {
+            let _ = app.emit_to("main", "storage-error", "saveError");
+        }
+    }
+    let _ = window.hide();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn positions_clamp_on_different_displays() {
+        assert_eq!(axis(-1440, 1440, 350, 0.5), -895);
+        assert_eq!(axis(20, 400, 446, 1.), 20);
+        assert_eq!(axis(0, 1000, 200, 1.3), 800);
+        assert_eq!(relative(40, 900, 300, -90), 0.);
+        assert_eq!(relative(0, 900, 300, 999), 1.);
+        assert_eq!(
+            axis(-2560, 2560, 700, relative(-2560, 2560, 700, -1000)),
+            -1000
+        );
+        assert_eq!(Shortbar::default().size, Size::Medium);
+    }
+}

@@ -1,0 +1,920 @@
+import { expect, test, type Page } from '@playwright/test'
+import strings from '../src/locales.json' with { type: 'json' }
+import engine from '../engine.json' with { type: 'json' }
+import pkg from '../package.json' with { type: 'json' }
+
+async function desktop(page: Page, fragment = '', launch = '', micBlocked = false) {
+  await page.addInitScript(
+    ({ launch, micBlocked, version }) => {
+      let micAllowed = !micBlocked
+      const callbacks = new Map()
+      const handlers = new Map()
+      const config = {
+        prefs: {
+          device: '',
+          lang: launch && launch !== 'download' ? launch : 'en',
+          interfaceLanguage: null as string | null,
+          shortcut: 'Alt+Space',
+          pushToTalk: false,
+          shortbar: { size: 'medium', position: null },
+          paste: true,
+          updates: true,
+          appUpdates: true,
+        },
+        platform: 'macos',
+        version,
+        release: null as string | null,
+        installed: ['ru', 'en', 'uk'],
+        bound: true,
+        shortcuts: ['Alt+Space', 'Control+Shift+Space', 'Alt+Shift+D', 'Control+Alt+V'],
+        locale: launch === 'ru' || launch === 'download' ? 'ru' : 'en',
+        first: !!launch,
+        system: launch === 'download' ? 'fr' : launch,
+      }
+      const api = {
+        emit: (event: string, payload: unknown) => handlers.get(event)?.({ payload }),
+        transformCallback(fn: Function) {
+          callbacks.set(callbacks.size + 1, fn)
+          return callbacks.size
+        },
+        async invoke(command: string, data: any) {
+          switch (command) {
+            case 'plugin:event|listen':
+              handlers.set(data.event, callbacks.get(data.handler))
+              return data.handler
+            case 'snapshot':
+              return structuredClone(config)
+            case 'access':
+              return true
+            case 'microphone':
+              if (data.prompt) micAllowed = true
+              return micAllowed
+            case 'refresh_tray':
+              ;(window as any).tray = data
+              return
+            case 'transcribe':
+              ;(window as any).file = true
+              return
+            case 'storage':
+              return {
+                bundled: 34100000,
+                downloaded: config.installed.includes('fr') ? 33900000 : 0,
+                temporary: (window as any).cleared ? 0 : 2300000,
+                warmed: !(window as any).cleared,
+                installed: config.installed,
+              }
+            case 'clear_cache':
+              ;(window as any).cleared = true
+              return api.invoke('storage', {})
+            case 'remove_pack':
+              config.installed = config.installed.filter((lang) => lang !== data.lang)
+              return api.invoke('storage', {})
+            case 'devices':
+              return ['USB microphone']
+            case 'editing':
+              ;(window as any).editing = data.active
+              return
+            case 'hold':
+              if (data.pressed === Boolean((window as any).live)) return
+              return api.invoke('toggle', { cancel: false })
+            case 'save':
+              if (data.prefs.shortcut === 'F7') throw 'shortcutError'
+              if (data.prefs.interfaceLanguage !== config.prefs.interfaceLanguage)
+                config.locale = data.prefs.interfaceLanguage ?? (config.system || 'en')
+              config.prefs = data.prefs
+              if (!data.prefs.appUpdates) config.release = null
+              return structuredClone(config)
+            case 'install':
+              if (launch === 'download') {
+                api.emit('progress', 62)
+                return new Promise(() => {})
+              }
+              config.installed.push(data.lang)
+              return config.installed
+            case 'prepare':
+              if (launch) return new Promise(() => {})
+              return
+            case 'ready':
+              return
+            case 'copy':
+              ;(window as any).copied = data.text
+              return
+            case 'open_author':
+              ;(window as any).profileVisits = ((window as any).profileVisits ?? 0) + 1
+              if ((window as any).noBrowser) throw 'unavailable'
+              return
+            case 'toggle': {
+              const stop = Boolean((window as any).live)
+              ;(window as any).live = !stop
+              api.emit('recording', {
+                phase: stop ? 'idle' : 'listening',
+                text: stop && !data.cancel ? 'Coffee at five?' : '',
+                seconds: 4,
+                level: 0.6,
+                message: '',
+              })
+              break
+            }
+            default:
+              throw Error(command)
+          }
+        },
+      }
+      Object.assign(window, { __TAURI_INTERNALS__: api })
+    },
+    { launch, micBlocked, version: pkg.version },
+  )
+  await page.goto('/' + fragment)
+  await page.waitForSelector(fragment ? '.pill' : 'main', { state: 'attached' })
+}
+
+test('requesting microphone permission does not start dictation', async ({ page }) => {
+  await desktop(page, '', '', true)
+  const allow = page.getByRole('button', { name: strings.en.allowMic, exact: true })
+  await expect(allow).toBeVisible()
+  await page.getByLabel('Settings').click()
+  await expect(allow).toBeVisible()
+  await allow.click()
+  await expect(allow).toHaveCount(0)
+  await page.getByLabel('Dictation').click()
+  await expect(page.locator('h1')).toHaveText(strings.en.ready)
+  await expect(allow).toHaveCount(0)
+  await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.emit('recording', {
+      phase: 'idle',
+      text: '',
+      seconds: 0,
+      level: 0,
+      message: 'micDenied',
+    }),
+  )
+  await expect(page.getByRole('status')).toHaveText(strings.en.micDenied)
+  await expect(allow).toBeVisible()
+  await expect(page.locator('.last')).toHaveCount(0)
+})
+
+test('record, copy, clear and cancel', async ({ page }) => {
+  await desktop(page)
+  await page.locator('.record').click()
+  await expect(page.locator('h1')).toContainText('Listening')
+  await expect(page.locator('footer .select').first()).toBeDisabled()
+  await page.locator('.record').click()
+  await expect(page.locator('.last')).toHaveText('Coffee at five?')
+  await page.getByLabel('Copy', { exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('Copied')
+  await page.getByLabel('History').click()
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.locator('article')).toHaveCount(0)
+  await expect(page.locator('.empty .duck svg')).toBeVisible()
+  await page.getByLabel('Dictation').click()
+  await expect(page.locator('.duck')).toHaveCount(0)
+  await page.locator('.record').click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('h1')).toHaveText('Ready to dictate')
+  await expect(page.locator('.last')).toHaveCount(0)
+})
+
+test('language pack, device, shortcut and automatic updates', async ({ page }) => {
+  await desktop(page)
+  await page.getByRole('button', { name: 'Spoken language' }).click()
+  await page.getByRole('option', { name: 'French' }).click()
+  await page.getByRole('button', { name: 'Download' }).click()
+  await expect(page.getByRole('button', { name: 'Spoken language' })).toHaveText('French')
+  await page.getByLabel('Settings').click()
+  await expect(page.locator('.byline')).toContainText('Telegram')
+  await page.getByRole('button', { name: 'Microphone' }).click()
+  await page.getByRole('option', { name: 'USB microphone' }).click()
+  await page.getByRole('button', { name: 'Shortcut', exact: true }).click()
+  await page.keyboard.press('Control+Shift+Space')
+  await expect(page.locator('.capture kbd')).toHaveText(['⌃', '⇧', 'Space'])
+  await page.getByRole('button', { name: 'Save' }).click()
+  const toggle = page.getByLabel('Update models automatically')
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByLabel('Update the app automatically')).toBeChecked()
+  await page.getByLabel('Dictation').click()
+  await expect(page.getByRole('button', { name: 'Microphone' })).toHaveText('USB microphone')
+  await expect(page.locator('kbd')).toHaveCount(3)
+})
+
+test('app updates show the staged version and can be disabled independently', async ({ page }) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const appUpdates = page.getByLabel('Update the app automatically')
+  const models = page.getByLabel('Update models automatically')
+  await expect(appUpdates).toBeChecked()
+  await page.evaluate(() => (window as any).__TAURI_INTERNALS__.emit('release-ready', '0.2.0'))
+  await expect(page.getByRole('status')).toHaveText('0.2.0 · Installs on quit')
+  await appUpdates.click()
+  await expect(appUpdates).not.toBeChecked()
+  await expect(models).toBeChecked()
+  await expect(page.getByRole('status')).toHaveCount(0)
+  await page.getByLabel('Dictation').click()
+  await page.getByLabel('Settings').click()
+  await expect(appUpdates).not.toBeChecked()
+  await expect(page.locator('.byline')).toContainText(`Version ${pkg.version}`)
+})
+
+test('all interfaces fit the minimum window', async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 450 })
+  await desktop(page)
+  for (const locale of Object.keys(strings)) {
+    await page.evaluate((lang) => (window as any).__TAURI_INTERNALS__.emit('locale', lang), locale)
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
+    await expect(page.locator('html')).toHaveAttribute(
+      'dir',
+      ['ar', 'ur', 'fa', 'he', 'ku-Sorani'].includes(locale) ? 'rtl' : 'ltr',
+    )
+    const overflow = await page.evaluate(() =>
+      ['main', 'footer', '.prompt', '.studio'].filter((s) => {
+        const el = document.querySelector(s)!
+        return el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
+      }),
+    )
+    expect(overflow, locale).toEqual([])
+  }
+})
+
+test('overlay shows level, timer and cancel', async ({ page }) => {
+  await page.setViewportSize({ width: 350, height: 84 })
+  await desktop(page, '#meter')
+  await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.emit('recording', {
+      phase: 'listening',
+      text: '',
+      level: 0.7,
+      seconds: 68,
+    }),
+  )
+  await expect(page.locator('.pill time')).toHaveText('01:08')
+  await expect(page.getByLabel('Cancel')).toBeVisible()
+  await expect
+    .poll(() => page.locator('.levels path').evaluate((el) => el.getBoundingClientRect().height))
+    .toBeGreaterThan(10)
+})
+
+test('first launch prepares a bundled model without a download', async ({ page }) => {
+  await desktop(page, '', 'ru')
+  await expect(page.getByRole('progressbar')).toBeVisible()
+  await expect(page.locator('.setup .sub')).toHaveText('🇷🇺 Русский')
+  await expect(page.locator('.details span').first()).toHaveText('Загружено')
+  await expect(page.locator('.details svg')).toHaveCount(0)
+  await expect(page.locator('.duck svg')).toBeVisible()
+  await expect(page.getByRole('button')).toHaveCount(0)
+})
+
+test('optional pack requires a click and shows received progress', async ({ page }) => {
+  await desktop(page, '', 'download')
+  await expect(page.locator('.setup .sub')).toHaveText('🇫🇷 Французский')
+  const duck = await page.locator('.duck svg').elementHandle()
+  await page.locator('.primary').click()
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '62')
+  await expect(page.locator('.setup')).toContainText('62%')
+  expect(await duck?.evaluate((element) => element.isConnected)).toBe(true)
+})
+
+test('every spoken language has a flag and a label', async ({ page }) => {
+  await desktop(page, '', 'ru')
+  const codes = engine.packs.flatMap((pack) => pack.languages)
+  const labels = await page.evaluate(async (codes) => {
+    const source = '/src/native.ts'
+    const { languageFlag, languageName } = await import(source)
+    return codes.map((code) => [languageFlag(code), languageName(code, 'ru')])
+  }, codes)
+  for (const [flag, name] of labels) {
+    expect(flag, name).toMatch(/^\p{Regional_Indicator}{2}$/u)
+    expect(name).toBeTruthy()
+  }
+})
+
+test('setup animation loops and respects reduced motion', async ({ page }) => {
+  await page.clock.install()
+  await desktop(page, '', 'ru')
+  const duck = page.locator('.duck svg')
+  await expect(duck).toBeVisible()
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 500))
+  const pose = () =>
+    duck.evaluate((svg) =>
+      Array.from(svg.querySelectorAll('g[transform]'), (g) => g.getAttribute('transform')).join(),
+    )
+  const first = await pose()
+  await page.clock.runFor(1000)
+  expect(await pose()).not.toBe(first)
+  await page.clock.runFor(2200)
+  const second = await pose()
+  await page.clock.runFor(500)
+  expect(await pose()).not.toBe(second)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect
+    .poll(async () => {
+      const still = await pose()
+      await page.clock.runFor(700)
+      return (await pose()) === still
+    })
+    .toBe(true)
+})
+
+test('single key, conflicted key, cancel and Push to Talk', async ({ page }) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const edit = page.getByRole('button', { name: 'Shortcut', exact: true })
+  const apply = page.getByRole('button', { name: 'Save' })
+  await edit.click()
+  await expect.poll(() => page.evaluate(() => (window as any).editing)).toBe(true)
+  await page.keyboard.press('F7')
+  await apply.click()
+  await expect(page.getByRole('alert')).toHaveText(strings.en.shortcutError)
+  await page.keyboard.press('F8')
+  await expect(page.locator('.reserved')).toHaveText(strings.en.reserved)
+  await apply.click()
+  await expect(edit).toHaveText('F8')
+  await expect.poll(() => page.evaluate(() => (window as any).editing)).toBe(false)
+  await edit.click()
+  await page.keyboard.press('Alt+Shift+KeyD')
+  await expect(page.locator('.capture kbd')).toHaveText(['⌥', '⇧', 'D'])
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(edit).toHaveText('F8')
+  await page.getByRole('switch', { name: 'Push to Talk' }).click()
+  await page.getByLabel('Dictation').click()
+  await expect(page.locator('.studio .sub')).toHaveCount(0)
+  await expect(page.locator('kbd')).toHaveText('F8')
+  await page.locator('.record').hover()
+  await page.mouse.down()
+  await expect(page.locator('h1')).toContainText('Listening')
+  await page.mouse.move(6, 6)
+  await page.mouse.up()
+  await expect(page.locator('h1')).toHaveText(strings.en.ready)
+  await expect(page.locator('.last')).toHaveText('Coffee at five?')
+  await page.locator('.record').focus()
+  await page.keyboard.down('Space')
+  await expect(page.locator('h1')).toContainText('Listening')
+  await page.keyboard.up('Space')
+  await expect(page.locator('h1')).toHaveText(strings.en.ready)
+  await page.getByLabel('Settings').click()
+  await expect(page.getByRole('switch', { name: 'Push to Talk' })).toBeChecked()
+})
+
+test('custom menus have keyboard navigation, search and accessible dismissal', async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 450 })
+  await desktop(page)
+  await expect(page.locator('select')).toHaveCount(0)
+  const language = page.getByRole('button', { name: strings.en.language })
+  await language.click()
+  const search = page.getByRole('combobox')
+  await expect(search).toBeFocused()
+  await search.fill('xyzxyz')
+  await expect(page.getByRole('status')).toHaveText(strings.en.noResults)
+  await search.fill('русс')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(language).toHaveText('Russian')
+  await page.getByRole('button', { name: 'Microphone' }).click()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Microphone' })).toHaveText('USB microphone')
+  await page.getByLabel('Settings').click()
+  await page.getByRole('button', { name: strings.en.interface }).click()
+  await expect(page.getByRole('option')).toHaveCount(Object.keys(strings).length + 1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await page.getByRole('button', { name: strings.en.language }).click()
+  await expect(search).toBeFocused()
+  await expect(page.locator('.picker[aria-hidden="false"]')).toBeInViewport({ ratio: 1 })
+  await page.locator('.wordmark').click()
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+})
+
+test('tray controls language, microphone, recording and file actions', async ({ page }) => {
+  await desktop(page)
+  const action = (id: string) =>
+    page.evaluate((id) => (window as any).__TAURI_INTERNALS__.emit('tray-action', id), id)
+  await expect
+    .poll(() => page.evaluate(() => (window as any).tray?.labels.length))
+    .toBe(engine.packs.flatMap((p) => p.languages).length)
+  await action('lang:ru')
+  await expect(page.getByRole('button', { name: strings.en.language })).toHaveText('Russian')
+  await action('device:USB microphone')
+  await expect(page.getByRole('button', { name: strings.en.mic })).toHaveText('USB microphone')
+  await action('lang:fr')
+  await expect(page.locator('.setup .sub')).toContainText('French')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await action('file')
+  await expect.poll(() => page.evaluate(() => (window as any).file)).toBe(true)
+  await action('startRecording')
+  await expect(page.locator('h1')).toContainText('Listening')
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.locator('.message .voice-text')).toHaveText('Coffee at five?')
+  await expect(page.locator('.studio .sub')).toHaveCount(0)
+})
+
+test('models, downloaded packs, cache and GRAM donation', async ({ page }) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const first = page.locator('.settings .setting-group').first()
+  await expect(first.locator('.row').last()).toContainText('Push to Talk')
+  await page.getByRole('button', { name: 'Speech models' }).click()
+  await expect(page.locator('.pack').first()).toContainText('English')
+  await expect(page.locator('.pack').first().getByRole('button')).toHaveCount(0)
+  await page.getByRole('searchbox').or(page.getByLabel('Search')).fill('deutsch')
+  await expect(page.locator('.pack')).toHaveCount(1)
+  await page.locator('.pack button').click()
+  await page.locator('.setup .primary').click()
+  await page.getByRole('button', { name: /Remove French/ }).click()
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Download French/ })).toBeVisible()
+  await page.getByLabel('Settings').click()
+  await page.getByRole('button', { name: 'App data', exact: true }).click()
+  await expect(page.locator('.resident')).toContainText('Downloaded')
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.locator('.clear-cache')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'GRAM QR' }).click()
+  const address = 'UQC2Zg72IAKewj2icvbM7HJw58I5s7Mxs6ouTjug4KYntIpK'
+  const dialog = page.getByRole('dialog')
+  await expect(page.locator('.fund h2 svg')).toHaveCount(0)
+  await expect(dialog).not.toContainText(strings.en.support)
+  await expect(dialog.locator('svg title')).toHaveText(address)
+  await dialog.getByRole('button', { name: 'Copy GRAM' }).click()
+  await expect(dialog.locator('.wallet')).toHaveAccessibleName(strings.en.copied)
+  await expect.poll(() => page.evaluate(() => (window as any).copied)).toBe(address)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await expect(page.locator('.byline')).toContainText('Ivan Kabanov')
+  await expect(page.locator('.byline')).toContainText('Telegram')
+})
+
+test('QR dialog opens without highlighting the close button and keeps keyboard navigation', async ({
+  page,
+}) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const trigger = page.getByRole('button', { name: 'GRAM QR' })
+  const dialog = page.getByRole('dialog')
+  const close = dialog.getByRole('button', { name: strings.en.cancel })
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('heading')).toBeFocused()
+  await expect(close).not.toBeFocused()
+  await expect(dialog.locator('button:focus-visible')).toHaveCount(0)
+  await close.click()
+  await trigger.press('Enter')
+  await expect(dialog).toBeVisible()
+  await expect(close).not.toBeFocused()
+  await expect(dialog.locator('button:focus-visible')).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(close).toBeFocused()
+  await expect(close).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
+
+test('shortcut dialog opens without a selection ring and accepts the first key immediately', async ({
+  page,
+}) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const edit = page.getByRole('button', { name: 'Shortcut', exact: true })
+  const dialog = page.getByRole('dialog')
+  const capture = dialog.locator('.capture')
+  await edit.click()
+  await expect(dialog.getByRole('heading')).toBeFocused()
+  await expect(capture).not.toBeFocused()
+  await expect(capture).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+  await page.keyboard.press('Control+Shift+Space')
+  await expect(capture.locator('kbd')).toHaveText(['⌃', '⇧', 'Space'])
+  await page.keyboard.press('Escape')
+  await edit.press('Enter')
+  await expect(dialog.getByRole('heading')).toBeFocused()
+  await expect(dialog.locator('button:focus-visible')).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(capture).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(edit).toBeFocused()
+})
+
+test('shortbar sizes, preview drag and reset persist', async ({ page }) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const open = () => page.getByRole('button', { name: 'Dictation bar' }).click()
+  await open()
+  await expect(page.locator('.pill.medium time')).toBeVisible()
+  await page.getByRole('button', { name: 'Small' }).click()
+  await expect(page.locator('.pill.small')).toBeVisible()
+  await expect(page.locator('.pill time')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Large' }).click()
+  await expect(page.locator('.pill.large .voice-text')).toBeVisible()
+  const bar = page.locator('.demo-drag')
+  const before = (await bar.boundingBox())!
+  await bar.hover()
+  await page.mouse.down()
+  await page.mouse.move(before.x + before.width / 2 + 24, before.y - 51, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(before.y - 65)
+  await page.keyboard.press('Escape')
+  await open()
+  await expect(page.locator('.pill.large')).toBeVisible()
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(before.y - 65)
+  await page.getByRole('button', { name: 'Reset position' }).click()
+  await expect(page.getByRole('button', { name: 'Reset position' })).toBeDisabled()
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThan(before.y - 8)
+  await expect.poll(() => page.evaluate(() => (window as any).live ?? false)).toBe(false)
+})
+
+test('pending settings stay interactive and a failed write only rolls back its own edit', async ({
+  page,
+}) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  await page.evaluate(() => {
+    const api = (window as any).__TAURI_INTERNALS__
+    const original = api.invoke
+    let fail = true
+    api.trayChanges = 0
+    api.invoke = async (command: string, args: any) => {
+      if (command === 'refresh_tray') api.trayChanges++
+      if (command === 'save' && fail) {
+        fail = false
+        return new Promise((_, reject) => {
+          api.fail = () => reject('saveError')
+        })
+      }
+      return original(command, args)
+    }
+  })
+  const paste = page.getByRole('switch', { name: strings.en.paste })
+  const talk = page.getByRole('switch', { name: 'Push to Talk' })
+  await paste.click()
+  await expect(paste).not.toBeChecked()
+  await expect(page.locator('.settings button:disabled:visible')).toHaveCount(0)
+  await expect(talk).toHaveCSS('opacity', '1')
+  await talk.click()
+  await expect(talk).toBeChecked()
+  await expect(paste).not.toBeChecked()
+  await page.evaluate(() => (window as any).__TAURI_INTERNALS__.fail())
+  await expect(page.getByRole('status')).toHaveText(strings.en.saveError)
+  await expect(paste).toBeChecked()
+  await expect(talk).toBeChecked()
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const api = (window as any).__TAURI_INTERNALS__
+        const { prefs } = await api.invoke('snapshot')
+        return [prefs.paste, prefs.pushToTalk, api.trayChanges]
+      }),
+    )
+    .toEqual([true, true, 0])
+})
+
+test('localized settings, preloaded stickers and two intact lines for the GRAM address', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 520, height: 450 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await desktop(page)
+  const resources: string[] = []
+  page.on('request', (request) => {
+    if (request.resourceType() === 'script') resources.push(request.url())
+  })
+  await page.getByLabel('Settings').click()
+  const logo = page.locator('.gram svg')
+  const original = await logo.elementHandle()
+  await expect(logo).toBeVisible()
+  const checkLines = async (container: string) => {
+    const lines = await page.locator(container + ' .wallet code span').evaluateAll((spans) =>
+      spans.map((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return [
+          el.textContent?.length,
+          range.getClientRects().length,
+          el.scrollWidth <= el.clientWidth + 1,
+        ]
+      }),
+    )
+    expect(lines).toEqual([
+      [24, 1, true],
+      [24, 1, true],
+    ])
+  }
+  for (const [lang, t] of Object.entries(strings)) {
+    await page.evaluate(
+      (locale) => (window as any).__TAURI_INTERNALS__.emit('locale', locale),
+      lang,
+    )
+    await expect(page.locator('html')).toHaveAttribute('lang', lang)
+    await expect(page.locator('.byline .version')).toHaveText(t.version + ' ' + pkg.version)
+    await expect(page.locator('.fund h2')).toHaveText(t.support)
+    await expect(page.locator('.pages .shortbar')).toHaveText(t.shortbar)
+    await expect(page.locator('.pages .cache')).toHaveText(t.cache)
+    await checkLines('.fund')
+  }
+  await page.evaluate(() => (window as any).__TAURI_INTERNALS__.emit('locale', 'en'))
+  await page.getByRole('button', { name: 'GRAM QR' }).click()
+  await checkLines('.donation')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('History').click()
+  await expect(page.locator('.duck svg')).toBeVisible()
+  await page.getByLabel('Settings').click()
+  await expect(logo).toBeVisible()
+  expect(await original?.evaluate((el) => el.isConnected)).toBe(true)
+  expect(resources).toEqual([])
+})
+
+test('author profile opens from the signature by mouse or keyboard with a copy fallback', async ({
+  page,
+}) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const link = page.getByRole('link', { name: 'GitHub @itskabanov' })
+  const url = 'https://github.com/itskabanov'
+  await expect(link).toHaveAttribute('href', url)
+  await link.click()
+  await expect.poll(() => page.evaluate(() => (window as any).profileVisits)).toBe(1)
+  await link.press('Enter')
+  await expect.poll(() => page.evaluate(() => (window as any).profileVisits)).toBe(2)
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await page.evaluate(() => {
+    ;(window as any).noBrowser = true
+  })
+  await link.click()
+  await page.getByRole('button', { name: 'Copy GitHub' }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).copied)).toBe(url)
+})
+
+test('waveform smooths abrupt volume changes and keeps moving during recognition', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await desktop(page)
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 500))
+  const emit = (phase: string, level: number) =>
+    page.evaluate(
+      ({ phase, level }) =>
+        (window as any).__TAURI_INTERNALS__.emit('recording', {
+          phase,
+          level,
+          text: 'Coffee',
+          seconds: 5,
+          message: '',
+        }),
+      { phase, level },
+    )
+  const meter = page.locator('.live-level .levels path')
+  const height = () => meter.evaluate((el) => el.getBoundingClientRect().height)
+  await emit('listening', 0)
+  await expect(meter).toHaveCount(1)
+  await page.clock.runFor(350)
+  const quiet = await height()
+  await emit('listening', 1)
+  const rising = []
+  for (let i = 0; i < 5; i++) {
+    await page.clock.runFor(16)
+    rising.push(await height())
+  }
+  expect(quiet).toBeLessThan(1)
+  expect(rising[0]).toBeLessThan(9)
+  expect(rising[4]).toBeGreaterThan(12)
+  expect(rising).toEqual([...rising].sort((a, b) => a - b))
+  expect(new Set(rising).size).toBe(5)
+  await emit('listening', 0)
+  await page.clock.runFor(32)
+  expect(await height()).toBeGreaterThan(10)
+  await emit('transcribing', 0)
+  await expect(page.locator('.signal .wave-mark')).toHaveCount(1)
+  await expect(page.locator('.signal .spin')).toHaveCount(0)
+  await page.clock.runFor(550)
+  const paths = () =>
+    page
+      .locator('.wave path,.wave-mark path,.levels path')
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d')))
+  const part = await paths()
+  await page.clock.runFor(140)
+  const next = await paths()
+  expect(next).toHaveLength(4)
+  for (const [index, d] of next.entries()) expect(d).not.toBe(part[index])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect
+    .poll(async () => {
+      const frozen = await paths()
+      await page.clock.runFor(240)
+      return JSON.stringify(await paths()) === JSON.stringify(frozen)
+    })
+    .toBe(true)
+  await emit('idle', 0)
+  await expect(meter).toHaveCount(0)
+})
+
+test('all three overlay sizes keep the waveform and cancellation during recognition', async ({
+  page,
+}) => {
+  await desktop(page, '#meter')
+  for (const [size, width, height] of [
+    ['small', 200, 78],
+    ['medium', 350, 84],
+    ['large', 446, 164],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(
+      (size) => (window as any).__TAURI_INTERNALS__.emit('shortbar', { size, position: null }),
+      size,
+    )
+    const pill = page.locator('.pill.' + size)
+    for (const phase of ['listening', 'transcribing']) {
+      await page.evaluate(
+        (phase) =>
+          (window as any).__TAURI_INTERNALS__.emit('recording', {
+            phase,
+            level: phase === 'listening' ? 0.6 : 0,
+            seconds: 4,
+            message: '',
+            text: '',
+          }),
+        phase,
+      )
+      await expect(pill).toHaveAttribute('data-phase', phase)
+      await expect(pill.getByLabel('Cancel')).toBeVisible()
+      await expect(pill.locator('.spin')).toHaveCount(0)
+      await expect(pill.locator('.levels path')).toHaveAttribute('d', /^M/)
+      await expect(pill.locator('time')).toHaveCount(size === 'small' ? 0 : 1)
+      expect(
+        await pill.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+        ),
+      ).toBe(true)
+    }
+    await expect(pill.locator('.wave-mark path')).toHaveAttribute('d', /^M/)
+    await expect(pill.getByLabel('Stop')).toHaveCount(0)
+    const line = pill.locator('.levels path')
+    const first = await line.getAttribute('d')
+    await expect.poll(() => line.getAttribute('d')).not.toEqual(first)
+  }
+  await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.emit('recording', {
+      phase: 'idle',
+      level: 0,
+      text: 'Coffee',
+      seconds: 4,
+      message: 'copied',
+    }),
+  )
+  await expect(page.locator('.pill .receipt')).toHaveText('Copied')
+  await expect(page.locator('.pill')).toHaveCSS('opacity', '0')
+})
+
+test('permission hints expire, return in Settings and detect grants without refocusing', async ({
+  page,
+}) => {
+  await page.clock.install()
+  await desktop(page, '', '', true)
+  await page.evaluate(() => {
+    const api = (window as any).__TAURI_INTERNALS__
+    const original = api.invoke
+    api.invoke = (command: string, data: any) =>
+      ['access', 'microphone'].includes(command)
+        ? Promise.resolve(!!api.granted)
+        : original(command, data)
+    window.dispatchEvent(new Event('focus'))
+  })
+  await page.getByLabel('Settings').click()
+  const mic = page.getByRole('button', { name: strings.en.allowMic, exact: true })
+  const access = page.getByRole('button', { name: strings.en.access, exact: true })
+  await expect(mic).toBeVisible()
+  await expect(access).toBeVisible()
+  await page.clock.fastForward(5100)
+  await expect(page.locator('.permission-hint[data-leaving=true]')).toHaveCount(2)
+  await page.clock.fastForward(300)
+  await expect(mic).toHaveCount(0)
+  await expect(access).toHaveCount(0)
+  await page.getByLabel('Dictation').click()
+  await expect(mic).toBeVisible()
+  await page.getByLabel('Settings').click()
+  await expect(access).toBeVisible()
+  await page.evaluate(() => {
+    ;(window as any).__TAURI_INTERNALS__.granted = true
+  })
+  await page.clock.fastForward(800)
+  await expect(page.locator('.permission-hint')).toHaveCount(0)
+})
+
+test('copy confirmation plays its exit and restarts on repeat copy', async ({ page }) => {
+  await desktop(page)
+  await page.locator('.record').click()
+  await page.locator('.record').click()
+  const copy = page.getByLabel('Copy', { exact: true })
+  await copy.click()
+  const toast = page.locator('.toast')
+  await expect(toast).toHaveText('Copied')
+  const first = await toast.elementHandle()
+  const opacity = await toast.evaluate((el) => {
+    const exit = el.getAnimations().find((a) => (a as CSSAnimation).animationName === 'copy-out')!
+    exit.pause()
+    const timing = exit.effect!.getComputedTiming()
+    exit.currentTime = timing.delay + Number(timing.duration) * 0.5
+    return Number(getComputedStyle(el).opacity)
+  })
+  expect(opacity).toBeGreaterThan(0)
+  expect(opacity).toBeLessThan(1)
+  await copy.click()
+  expect(await first?.evaluate((el) => el.isConnected)).toBe(false)
+  await expect(toast).toHaveCount(0)
+})
+
+test('interface languages have flags, search and independent automatic selection', async ({
+  page,
+}) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  await page.getByRole('button', { name: strings.en.interface }).click()
+  const flags = await page.getByRole('option').locator('.flag').allTextContents()
+  expect(flags.shift()).toBe('🌐')
+  expect(flags).toHaveLength(engine.packs.flatMap((p) => p.languages).length)
+  for (const flag of flags) expect(flag).toMatch(/^\p{Regional_Indicator}{2}$/u)
+  await page.locator('.picker input').fill('Hebrew')
+  await page.getByRole('option', { name: 'עברית' }).click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByRole('heading', { name: strings.he.settings })).toBeVisible()
+  const selection = () =>
+    page.evaluate(async () => {
+      const { prefs, installed } = await (window as any).__TAURI_INTERNALS__.invoke('snapshot')
+      return [prefs.interfaceLanguage, prefs.lang, installed]
+    })
+  expect(await selection()).toEqual(['he', 'en', ['ru', 'en', 'uk']])
+  const picker = page.getByRole('button', { name: strings.he.interface })
+  await expect(picker).toContainText('🇮🇱')
+  await picker.click()
+  await page.getByRole('option', { name: strings.he.auto }).click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  expect(await selection()).toEqual([null, 'en', ['ru', 'en', 'uk']])
+})
+
+test('overlay stays centered across fast finishes and cancels stale confirmations', async ({
+  page,
+}) => {
+  await desktop(page, '#meter')
+  for (const [size, width, height] of [
+    ['small', 200, 78],
+    ['medium', 350, 84],
+    ['large', 446, 164],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    const result = await page.evaluate(async (size) => {
+      const api = (window as any).__TAURI_INTERNALS__
+      const emit = (phase: string) =>
+        api.emit('recording', {
+          phase,
+          level: 0.7,
+          text: phase === 'starting' ? '' : 'Hello world',
+          seconds: 1,
+          message: phase === 'idle' ? 'copied' : '',
+        })
+      api.emit('shortbar', { size, position: null })
+      let delta = 0
+      const phases: string[] = []
+      const watch = async (ms: number) => {
+        const until = performance.now() + ms
+        do {
+          await new Promise(requestAnimationFrame)
+          const pill = document.querySelector<HTMLElement>('.pill')!
+          const rect = pill.getBoundingClientRect()
+          delta = Math.max(delta, Math.abs(rect.y + rect.height / 2 - innerHeight / 2))
+          const phase = pill.dataset.phase!
+          if (phases.at(-1) !== phase) phases.push(phase)
+        } while (performance.now() < until)
+      }
+      emit('starting')
+      await watch(86)
+      emit('listening')
+      await watch(140)
+      emit('transcribing')
+      await watch(35)
+      emit('idle')
+      await watch(420)
+      emit('starting')
+      await watch(90)
+      emit('transcribing')
+      await watch(36)
+      emit('idle')
+      await watch(42)
+      emit('listening')
+      await watch(310)
+      return { delta, phases }
+    }, size)
+    expect(result.delta, size).toBeLessThan(1)
+    expect(result.phases, size).toEqual([
+      'starting',
+      'listening',
+      'transcribing',
+      'idle',
+      'starting',
+      'transcribing',
+      'listening',
+    ])
+    await expect(page.locator('.receipt')).toHaveCount(0)
+  }
+})

@@ -1,0 +1,38 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "TinyVoice",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 18, "y": 30 },
+        "width": 598,
+        "height": 490,
+        "minWidth": 520,
+        "minHeight": 450,
+        "center": true,
+        "backgroundThrottling": "disabled",
+        "visible": false
+      },
+      {
+        "label": "meter",
+        "title": "TinyVoice",
+        "url": "index.html#meter",
+        "width": 350,
+        "height": 84,
+        "resizable": false,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "skipTaskbar": true,
+        "focus": false,
+        "focusable": false,
+        "alwaysOnTop": true,
+        "visibleOnAllWorkspaces": true,
+        "backgroundThrottling": "disabled",
+        "visible": false
+      }
+    ]
+  }
+}

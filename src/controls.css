@@ -1,0 +1,373 @@
+:root {
+  --settle: cubic-bezier(0.2, 0.82, 0.24, 1);
+  --spring: cubic-bezier(0.24, 1.32, 0.38, 1);
+}
+.record {
+  touch-action: none;
+}
+.source {
+  transition: background-color 0.18s;
+}
+.source .select::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 23px;
+}
+.select svg {
+  transition:
+    transform 0.28s var(--settle),
+    color 0.16s;
+}
+.select[aria-expanded='true'] {
+  background: var(--tint);
+}
+.select[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+  color: var(--blue);
+}
+.row > .select[aria-expanded='true'] svg {
+  transform: rotate(0);
+}
+.row > .select {
+  padding-inline: 8px;
+  margin-inline-end: -7px;
+  border-radius: 10px;
+}
+.picker {
+  z-index: 10;
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--rim),
+    0 5px 12px var(--shade),
+    0 15px 52px #07112d21;
+  font-size: 14px;
+  animation: menu-in 0.24s var(--settle);
+}
+.picker[data-closing='true'] {
+  pointer-events: none;
+  animation: menu-out 0.13s ease-in forwards;
+}
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.choices {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--off) transparent;
+  overscroll-behavior: contain;
+  outline: none;
+  border-radius: 14px;
+}
+.choices [role='option'] {
+  cursor: pointer;
+  min-height: 38px;
+  gap: 11px;
+  padding: 7px 11px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  transition:
+    background-color 0.13s,
+    color 0.16s,
+    transform 0.16s;
+}
+.choices [role='option'] span[dir] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.choices [aria-selected='true'] {
+  color: var(--blue);
+  font-weight: 580;
+}
+.choices svg {
+  color: var(--muted);
+  width: 16px;
+  height: 16px;
+  margin-inline-start: auto;
+}
+.choices [aria-selected='true'] svg {
+  color: var(--blue);
+}
+.choices [role='option']:active {
+  transform: scale(0.978);
+}
+.choices [role='option']:hover,
+.choices:not(:has([role='option']:hover)) .highlighted {
+  background: var(--tint);
+}
+.picker .search {
+  flex: none;
+  background: var(--soft);
+  margin: 3px 3px 6px;
+  height: 34px;
+  padding: 5px 10px;
+  gap: 7px;
+  border: 0;
+  border-radius: 13px;
+}
+.picker .search input::placeholder {
+  color: var(--muted);
+}
+.picker .search button {
+  border-radius: 50%;
+}
+.no-results {
+  color: var(--muted);
+  text-align: center;
+  padding: 18px 8px 22px;
+}
+.shortcut-edit {
+  margin-inline-start: auto;
+  border-radius: 11px;
+  padding: 5px 6px 6px 8px;
+  margin-inline-end: -6px;
+  color: var(--blue);
+  max-width: 60%;
+  flex: none;
+  gap: 10px;
+}
+.shortcut-edit:hover {
+  background: var(--tint);
+}
+.shortcut-edit > span,
+.capture > span {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.shortcut-edit svg {
+  width: 15px;
+  height: 15px;
+}
+.shortcut-edit kbd {
+  padding: 0 7px;
+  font-size: 13px;
+  font-weight: 550;
+  min-width: 25px;
+  min-height: 23px;
+  border-radius: 7px;
+  background: var(--soft);
+  box-shadow: 0 1px 0 var(--key-edge);
+}
+.shortcut-dialog {
+  width: min(408px, 92vw);
+  border: 0;
+  background: var(--surface);
+  border-radius: 26px;
+  color: var(--text);
+  padding: 0;
+  box-shadow:
+    0 0 0 1px var(--rim),
+    0 18px 70px #0b163444;
+  text-align: center;
+}
+.shortcut-dialog > div {
+  padding: 23px 20px 18px;
+}
+.shortcut-dialog[open] {
+  animation: menu-in 0.27s var(--settle);
+}
+.shortcut-dialog::backdrop {
+  background: #07132c66;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  animation: veil 0.18s ease-out;
+}
+.shortcut-dialog h1 {
+  font-size: 21px;
+}
+.shortcut-dialog h1:focus {
+  outline: none;
+}
+.shortcut-dialog p {
+  font-size: 14px;
+  margin-top: 5px;
+  color: var(--muted);
+}
+.shortcut-dialog .capture {
+  margin-top: 19px;
+  width: 100%;
+  min-height: 90px;
+  background: var(--soft);
+  border-radius: 18px;
+  border: 1.5px solid transparent;
+  padding: 10px 6px 13px;
+  outline: none;
+  cursor: text;
+}
+.capture:focus {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.capture span {
+  gap: 8px;
+}
+.capture kbd {
+  height: 42px;
+  min-width: 45px;
+  border-radius: 12px;
+  padding: 0 13px;
+  font-size: 19px;
+  animation: key-pop 0.24s var(--spring);
+}
+.presets {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 13px;
+}
+.presets button {
+  border-radius: 13px;
+  background: var(--soft);
+  min-height: 27px;
+  font-size: 12px;
+  font-weight: 530;
+  padding: 4px 10px;
+}
+.presets button[aria-pressed='true'],
+.presets button:hover {
+  background: var(--tint);
+  color: var(--blue);
+}
+.shortcut-dialog .actions {
+  gap: 10px;
+  margin-top: 22px;
+}
+.shortcut-dialog .actions button {
+  flex: 1;
+  font-weight: 570;
+  min-height: 41px;
+  border-radius: 14px;
+}
+.shortcut-dialog .actions button:not(.primary) {
+  background: var(--soft);
+}
+.shortcut-dialog .actions button:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+.shortcut-dialog .primary:disabled {
+  opacity: 0.48;
+}
+.shortcut-dialog .reserved,
+.shortcut-dialog [role='alert'] {
+  font-size: 13px;
+  margin-top: 14px;
+  animation: enter 0.2s var(--settle);
+}
+.shortcut-dialog .reserved {
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+  align-items: center;
+}
+.shortcut-dialog [role='alert'] {
+  color: var(--danger);
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  65% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes veil {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes key-pop {
+  from {
+    opacity: 0.42;
+    transform: translateY(3px) scale(0.9);
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 9px) scale(0.975);
+  }
+}
+.page,
+.studio,
+.setup,
+.prompt,
+.preview > button,
+footer {
+  animation: enter 0.25s var(--settle);
+}
+.toast {
+  pointer-events: none;
+  animation: toast-in 0.22s var(--settle);
+}
+.prompt h1 {
+  animation: phase-in 200ms var(--settle);
+}
+@keyframes phase-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shortcut-dialog::backdrop {
+    animation: none;
+  }
+}
+.permission-hint[data-leaving='true'] {
+  overflow: hidden;
+  animation: hint-out 240ms ease forwards;
+}
+@keyframes hint-out {
+  from {
+    max-height: 54px;
+  }
+  55% {
+    opacity: 0;
+  }
+  to {
+    opacity: 0;
+    max-height: 0;
+    min-height: 0;
+    padding-block: 0;
+    translate: 0 3px;
+  }
+}
+.toast[data-copied='true'] {
+  animation:
+    toast-in 220ms var(--settle),
+    copy-out 260ms 1320ms forwards;
+}
+@keyframes copy-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -7px;
+    scale: 0.94;
+  }
+}
