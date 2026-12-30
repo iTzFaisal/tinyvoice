@@ -82,6 +82,11 @@ pub fn compatible(app: &AppHandle, base: &Pack, raw: &[u8]) -> bool {
         .all(|l| tinyasr::Session::new(&models, l, Default::default()).is_ok())
 }
 
+pub struct EngineModels {
+    pub recognizer: Models,
+    pub detector: tinyasr::Vad,
+}
+
 impl Pack {
     pub fn path(&self, app: &AppHandle) -> PathBuf {
         if self.bundled {
@@ -117,7 +122,7 @@ impl Pack {
         inflate(&data)
     }
 
-    pub fn load(&self, app: &AppHandle) -> Result<Models, &'static str> {
+    pub fn load(&self, app: &AppHandle) -> Result<EngineModels, &'static str> {
         let path = self.path(app);
         let asr = self.unpack(&path).inspect_err(|_| {
             if !self.bundled {
@@ -125,7 +130,11 @@ impl Pack {
             }
         })?;
         let vad = active_vad(app);
-        load(&asr, &vad.unpack(&vad.path(app))?)
+        let bytes = vad.unpack(&vad.path(app))?;
+        Ok(EngineModels {
+            recognizer: load(&asr, &bytes)?,
+            detector: tinyasr::Vad::from_onnx(&bytes).map_err(|_| "modelError")?,
+        })
     }
 }
 
@@ -271,6 +280,26 @@ mod tests {
     }
 
     #[test]
+    fn ambient_noise_does_not_activate_the_voice_meter() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let bytes = vad().unpack(&dir.join(&vad().file)).unwrap();
+        let detector = tinyasr::Vad::from_onnx(&bytes).unwrap();
+        let mut meter = crate::audio::VoiceMeter::new(&detector);
+        let mut seed = 42_u32;
+        for _ in 0..100 {
+            let mut samples = [0.; 387];
+            for sample in &mut samples {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                *sample = (seed as f32 / u32::MAX as f32 - 0.5) * 0.04;
+            }
+            meter.push(&samples);
+            assert_eq!(meter.take(), 0.);
+        }
+        meter.push(&[0.; 16000]);
+        assert_eq!(meter.take(), 0.);
+    }
+
+    #[test]
     fn silence_is_empty_in_all_bundled_languages() {
         let model = bundled();
         for lang in ["en", "ru", "uk"] {
@@ -303,19 +332,27 @@ mod tests {
     #[ignore]
     fn imported_speech() {
         let model = bundled();
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let bytes = vad().unpack(&dir.join(&vad().file)).unwrap();
+        let detector = tinyasr::Vad::from_onnx(&bytes).unwrap();
         let lang = std::env::var("SPEECH_LANG").unwrap_or_else(|_| "en".to_string());
         for path in std::env::split_paths(&std::env::var_os("SPEECH_AUDIO").unwrap()) {
+            let mut meter = crate::audio::VoiceMeter::new(&detector);
             let mut session = Session::new(&model, &lang, Default::default()).unwrap();
             let mut result = Transcript::default();
             result.begin(&mut session);
             assert!(
                 crate::import::decode(&path, |samples| {
+                    meter.push(samples);
                     result.apply(session.push(samples));
                     true
                 })
                 .unwrap()
             );
             result.end(&mut session);
+            assert!(meter.take() > 0.04);
+            meter.push(&[0.; 16000]);
+            assert_eq!(meter.take(), 0.);
             assert!(
                 result
                     .text

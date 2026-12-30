@@ -16,6 +16,7 @@ async function desktop(page: Page, fragment = '', launch = '', micBlocked = fals
           interfaceLanguage: null as string | null,
           shortcut: 'Alt+Space',
           pushToTalk: false,
+          typingSpeed: 40,
           shortbar: { size: 'medium', position: null },
           paste: true,
           updates: true,
@@ -54,6 +55,11 @@ async function desktop(page: Page, fragment = '', launch = '', micBlocked = fals
               return
             case 'transcribe':
               ;(window as any).file = true
+              return
+            case 'statistics':
+              return structuredClone((window as any).statistics ?? {})
+            case 'clear_statistics':
+              ;(window as any).statistics = {}
               return
             case 'storage':
               return {
@@ -646,9 +652,7 @@ test('author profile opens from the signature by mouse or keyboard with a copy f
   await expect.poll(() => page.evaluate(() => (window as any).copied)).toBe(url)
 })
 
-test('waveform smooths abrupt volume changes and keeps moving during recognition', async ({
-  page,
-}) => {
+test('waveform follows speech and settles during silence and recognition', async ({ page }) => {
   await page.clock.install()
   await desktop(page)
   await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 500))
@@ -669,7 +673,15 @@ test('waveform smooths abrupt volume changes and keeps moving during recognition
   await emit('listening', 0)
   await expect(meter).toHaveCount(1)
   await page.clock.runFor(350)
+  const paths = () =>
+    page
+      .locator('.wave path,.wave-mark path,.levels path')
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d')))
   const quiet = await height()
+  const silent = await paths()
+  await emit('listening', 0.02)
+  await page.clock.runFor(400)
+  expect(await paths()).toEqual(silent)
   await emit('listening', 1)
   const rising = []
   for (let i = 0; i < 5; i++) {
@@ -684,19 +696,23 @@ test('waveform smooths abrupt volume changes and keeps moving during recognition
   await emit('listening', 0)
   await page.clock.runFor(32)
   expect(await height()).toBeGreaterThan(10)
+  await page.clock.runFor(200)
+  expect(await paths()).toEqual(silent)
+  await emit('listening', 0.8)
+  await page.clock.runFor(120)
+  expect(await paths()).not.toEqual(silent)
+  await page.clock.runFor(350)
+  expect(await paths()).toEqual(silent)
   await emit('transcribing', 0)
   await expect(page.locator('.signal .wave-mark')).toHaveCount(1)
   await expect(page.locator('.signal .spin')).toHaveCount(0)
   await page.clock.runFor(550)
-  const paths = () =>
-    page
-      .locator('.wave path,.wave-mark path,.levels path')
-      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d')))
   const part = await paths()
   await page.clock.runFor(140)
   const next = await paths()
   expect(next).toHaveLength(4)
-  for (const [index, d] of next.entries()) expect(d).not.toBe(part[index])
+  expect(next).toEqual(part)
+  expect(next).toEqual(silent)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect
     .poll(async () => {
@@ -712,6 +728,7 @@ test('waveform smooths abrupt volume changes and keeps moving during recognition
 test('all three overlay sizes keep the waveform and cancellation during recognition', async ({
   page,
 }) => {
+  await page.clock.install()
   await desktop(page, '#meter')
   for (const [size, width, height] of [
     ['small', 200, 78],
@@ -750,8 +767,13 @@ test('all three overlay sizes keep the waveform and cancellation during recognit
     await expect(pill.locator('.wave-mark path')).toHaveAttribute('d', /^M/)
     await expect(pill.getByLabel('Stop')).toHaveCount(0)
     const line = pill.locator('.levels path')
-    const first = await line.getAttribute('d')
-    await expect.poll(() => line.getAttribute('d')).not.toEqual(first)
+    await page.clock.runFor(250)
+    await expect
+      .poll(() => line.evaluate((el) => el.getBoundingClientRect().height))
+      .toBeLessThan(1)
+    const still = await line.getAttribute('d')
+    await page.clock.runFor(220)
+    expect(await line.getAttribute('d')).toBe(still)
   }
   await page.evaluate(() =>
     (window as any).__TAURI_INTERNALS__.emit('recording', {
@@ -863,7 +885,13 @@ test('overlay stays centered across fast finishes and cancels stale confirmation
     ['large', 446, 164],
   ] as const) {
     await page.setViewportSize({ width, height })
-    const result = await page.evaluate(async (size) => {
+    await page.evaluate((size) => {
+      const api = (window as any).__TAURI_INTERNALS__
+      api.emit('shortbar', { size, position: null })
+      api.emit('recording', { phase: 'starting', level: 0, text: '', seconds: 0, message: '' })
+    }, size)
+    await expect(page.locator('.pill.' + size)).toHaveAttribute('data-phase', 'starting')
+    const result = await page.evaluate(async () => {
       const api = (window as any).__TAURI_INTERNALS__
       const emit = (phase: string) =>
         api.emit('recording', {
@@ -873,7 +901,6 @@ test('overlay stays centered across fast finishes and cancels stale confirmation
           seconds: 1,
           message: phase === 'idle' ? 'copied' : '',
         })
-      api.emit('shortbar', { size, position: null })
       let delta = 0
       const phases: string[] = []
       const watch = async (ms: number) => {
@@ -887,7 +914,6 @@ test('overlay stays centered across fast finishes and cancels stale confirmation
           if (phases.at(-1) !== phase) phases.push(phase)
         } while (performance.now() < until)
       }
-      emit('starting')
       await watch(86)
       emit('listening')
       await watch(140)
@@ -904,7 +930,7 @@ test('overlay stays centered across fast finishes and cancels stale confirmation
       emit('listening')
       await watch(310)
       return { delta, phases }
-    }, size)
+    })
     expect(result.delta, size).toBeLessThan(1)
     expect(result.phases, size).toEqual([
       'starting',
@@ -917,4 +943,97 @@ test('overlay stays centered across fast finishes and cancels stale confirmation
     ])
     await expect(page.locator('.receipt')).toHaveCount(0)
   }
+})
+
+test('statistics update on completion, respond to the keyboard and clear separately', async ({
+  page,
+}) => {
+  await desktop(page)
+  await page.getByLabel('Statistics').click()
+  await expect(page.locator('.stats-empty')).toContainText(strings.en.noStats)
+  await page.evaluate(() => {
+    const now = new Date()
+    const key = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+      .toISOString()
+      .slice(0, 10)
+    ;(window as any).statistics = {
+      [key]: { words: 3, millis: 1500, dictations: 1, hours: { 12: 3 } },
+    }
+    ;(window as any).__TAURI_INTERNALS__.emit('recording', {
+      phase: 'idle',
+      text: 'Coffee at five?',
+      seconds: 1,
+      level: 0,
+      message: '',
+    })
+  })
+  await expect(page.locator('.stats-summary strong')).toHaveText('3')
+  await expect(page.locator('.stats-metrics dd')).toHaveText(['120', '00:02', '1'])
+  const savings = page.locator('.saved-time button')
+  await expect(savings).toContainText('3 sec')
+  await savings.click()
+  await page.getByRole('option', { name: '60 words per minute', exact: true }).click()
+  await expect(savings).toContainText('2 sec')
+  await page.getByLabel('History').click()
+  await page.getByLabel('Statistics').click()
+  await expect(savings).toHaveAttribute('title', /60 words per minute/)
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page.locator('.stats-slot')).toHaveCount(24)
+  await page.getByRole('slider').press('Home')
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow', '0')
+  await page.getByRole('slider').press('ArrowRight')
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuenow', '1')
+  await page.locator('.stats-slot').nth(12).hover()
+  await expect(page.locator('.stats-range')).toContainText('12:00 · 3')
+  await page.getByRole('button', { name: 'Yesterday' }).click()
+  await expect(page.locator('.stats-summary strong')).toHaveText('0')
+  await page.getByRole('button', { name: '30 days' }).click()
+  await expect(page.locator('.stats-slot')).toHaveCount(30)
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'All time' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.locator('.stats-summary strong')).toHaveText('3')
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(page.locator('.stats-summary strong')).toHaveText('0')
+  await page.getByLabel('History').click()
+  await expect(page.locator('article p')).toHaveText('Coffee at five?')
+  await page.evaluate(() => (window as any).__TAURI_INTERNALS__.emit('navigate', 'statistics'))
+  await expect(page.locator('.stats-empty')).toBeVisible()
+})
+
+test('statistics fit all interface languages at the minimum window size', async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 450 })
+  await desktop(page)
+  await page.evaluate(() => {
+    const now = new Date()
+    const key = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+      .toISOString()
+      .slice(0, 10)
+    ;(window as any).statistics = {
+      [key]: { words: 1205, millis: 600000, dictations: 24, hours: { 12: 1205 } },
+    }
+  })
+  await page.getByLabel('Statistics').click()
+  await expect(page.locator('.stats-plot')).toBeVisible()
+  const failures = await page.evaluate(async (locales) => {
+    const errors: string[] = []
+    for (const locale of locales) {
+      ;(window as any).__TAURI_INTERNALS__.emit('locale', locale)
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const el = document.querySelector('.statistics')!
+      if (
+        !el ||
+        !el.querySelector('h1')?.textContent ||
+        el.scrollWidth > el.clientWidth + 1 ||
+        el.scrollHeight > el.clientHeight + 1
+      )
+        errors.push(locale)
+    }
+    return errors
+  }, Object.keys(strings))
+  expect(failures).toEqual([])
 })

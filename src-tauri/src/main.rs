@@ -7,6 +7,7 @@ mod output;
 mod recorder;
 mod releases;
 mod shortbar;
+mod statistics;
 mod storage;
 mod tray;
 mod updates;
@@ -46,6 +47,8 @@ struct Preferences {
     shortcut: String,
     #[serde(default, rename = "pushToTalk")]
     push_to_talk: bool,
+    #[serde(default = "default_typing_speed", rename = "typingSpeed")]
+    typing_speed: u16,
     #[serde(default)]
     shortbar: shortbar::Shortbar,
     paste: bool,
@@ -56,6 +59,10 @@ struct Preferences {
 
 fn app_updates_default() -> bool {
     true
+}
+
+fn default_typing_speed() -> u16 {
+    40
 }
 
 fn language_code(tag: &str) -> String {
@@ -112,6 +119,7 @@ impl Default for Preferences {
             device: String::new(),
             shortcut: SHORTCUTS[if cfg!(target_os = "macos") { 0 } else { 1 }].into(),
             push_to_talk: false,
+            typing_speed: default_typing_speed(),
             shortbar: shortbar::Shortbar::default(),
             updates: true,
             app_updates: app_updates_default(),
@@ -282,6 +290,7 @@ fn save(
         .is_some_and(|lang| LOCALES.get(lang).is_none())
         || !models::installed(&app).contains(&prefs.lang)
         || prefs.device.len() > 1024
+        || !(10..=150).contains(&prefs.typing_speed)
     {
         return Err("saveError");
     }
@@ -353,6 +362,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .and_then(|s| serde_json::from_slice::<Preferences>(&s).ok());
     let first = saved.is_none();
     let mut prefs = saved.unwrap_or_default();
+    if !(10..=150).contains(&prefs.typing_speed) {
+        prefs.typing_speed = default_typing_speed();
+    }
     if prefs.english {
         prefs.interface_language = Some("en".into());
         prefs.english = false;
@@ -385,6 +397,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         releases: Mutex::default(),
     });
     app.manage(output::Clipboard::default());
+    app.manage(statistics::Statistics::new(&dir));
     tray::setup(app)?;
     let handle = app.handle().clone();
     std::thread::Builder::new()
@@ -459,6 +472,8 @@ fn main() {
             shortbar::drag_meter,
             import::transcribe,
             tray::refresh_tray,
+            statistics::statistics,
+            statistics::clear_statistics,
             storage::storage,
             storage::remove_pack,
             storage::clear_cache,
@@ -551,6 +566,8 @@ mod tests {
         let mut prefs: Preferences = serde_json::from_str(old).unwrap();
         assert!(prefs.app_updates);
         assert!(!prefs.push_to_talk);
+        assert_eq!(prefs.typing_speed, 40);
+        prefs.typing_speed = 65;
         prefs.push_to_talk = true;
         prefs.shortcut = "F8".into();
         assert!(!prefs.updates);
@@ -561,6 +578,7 @@ mod tests {
             serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
         assert!(!saved.app_updates);
         assert!(saved.push_to_talk);
+        assert_eq!(saved.typing_speed, 65);
         assert_eq!(saved.shortcut, "F8");
         assert!(saved.updates);
     }

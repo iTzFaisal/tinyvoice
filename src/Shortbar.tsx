@@ -112,7 +112,7 @@ export function Meter({
         onClick={() => !demo && native.toggle()}
       >
         <StopIcon className="stop" weight="fill" />
-        <WaveMark motion={motion} />
+        <WaveMark />
       </button>
     </>
   )
@@ -182,7 +182,7 @@ function Demo({ size, t }: { size: BarSize; t: Strings }) {
     phase: 'listening',
     text: sample,
     message: '',
-    level: tick < 0 ? 0.4 : 0.16 + Math.abs(Math.sin(tick * 0.42) * Math.cos(tick * 0.13)) * 0.8,
+    level: 0,
     seconds: tick < 0 ? 4 : Math.floor(tick * 0.07),
   }
   return <Meter t={t} state={state} size={size} demo />

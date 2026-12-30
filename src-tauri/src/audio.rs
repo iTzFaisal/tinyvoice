@@ -156,6 +156,53 @@ where
     )
 }
 
+pub struct VoiceMeter<'a> {
+    detector: &'a tinyasr::Vad,
+    state: tinyasr::VadState,
+    frame: [f32; 512],
+    filled: usize,
+    voiced: bool,
+    peak: f32,
+}
+
+impl<'a> VoiceMeter<'a> {
+    pub fn new(detector: &'a tinyasr::Vad) -> Self {
+        Self {
+            detector,
+            state: tinyasr::VadState::new(),
+            frame: [0.; 512],
+            filled: 0,
+            voiced: false,
+            peak: 0.,
+        }
+    }
+
+    pub fn push(&mut self, mut samples: &[f32]) {
+        while !samples.is_empty() {
+            let count = samples.len().min(self.frame.len() - self.filled);
+            self.frame[self.filled..self.filled + count].copy_from_slice(&samples[..count]);
+            self.filled += count;
+            samples = &samples[count..];
+            if self.filled < self.frame.len() {
+                return;
+            }
+            self.filled = 0;
+            let probability = self.detector.chunk(&mut self.state, &self.frame);
+            self.voiced = probability >= if self.voiced { 0.35 } else { 0.55 };
+            if self.voiced {
+                let rms = (self.frame.iter().map(|x| x * x).sum::<f32>() / self.frame.len() as f32)
+                    .sqrt();
+                let level = ((rms - 0.001).max(0.) * 8.).sqrt().min(1.);
+                self.peak = self.peak.max(level);
+            }
+        }
+    }
+
+    pub fn take(&mut self) -> f32 {
+        std::mem::take(&mut self.peak)
+    }
+}
+
 pub struct Resampler {
     rate: u32,
     remaining: u32,

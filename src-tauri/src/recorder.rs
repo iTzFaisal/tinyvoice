@@ -1,6 +1,6 @@
 use crate::{
     AppState, Preferences, audio,
-    models::{self, Transcript},
+    models::{self, EngineModels, Transcript},
     output,
 };
 use serde::Serialize;
@@ -10,7 +10,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
-use tinyasr::{Models, Session};
+use tinyasr::Session;
 
 pub enum Action {
     Prepare(std::sync::mpsc::Sender<Result<(), &'static str>>),
@@ -40,7 +40,7 @@ fn send(app: &AppHandle, status: Status) {
 fn prepare(
     app: &AppHandle,
     lang: &str,
-    cache: &mut Option<(String, Models)>,
+    cache: &mut Option<(String, EngineModels)>,
 ) -> Result<(), &'static str> {
     let pack = models::active(app, models::pack(lang).ok_or("modelError")?);
     let key = format!("{}{}", pack.hash, models::active_vad(app).hash);
@@ -55,7 +55,7 @@ fn prepare(
 
 pub fn run(app: AppHandle, commands: Receiver<Action>) {
     let state = app.state::<AppState>();
-    let mut cache: Option<(String, Models)> = None;
+    let mut cache: Option<(String, EngineModels)> = None;
     let mut next = None;
     while let Some(action) = next.take().or_else(|| commands.recv().ok()) {
         let trigger = match action {
@@ -97,6 +97,7 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
             },
         );
         crate::shortbar::show(&app, preferences.shortbar);
+        let from_mic = !matches!(trigger, Trigger::File(_));
         let result = record(&app, &preferences, &commands, trigger, &mut cache);
         if escape {
             let _ = app.global_shortcut().unregister("Escape");
@@ -108,14 +109,22 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
         match result {
             Err(error) => done.message = error,
             Ok(None) => {}
-            Ok(Some((text, seconds))) => {
-                done.seconds = seconds;
+            Ok(Some((text, duration))) => {
+                done.seconds = duration.as_secs().max(1);
                 done.text = text;
                 done.message = match app.state::<output::Clipboard>().write(&done.text) {
                     Err(e) => e,
                     Ok(()) if output::paste(target).is_some() => "",
                     Ok(()) => "copied",
                 };
+                if from_mic
+                    && app
+                        .state::<crate::statistics::Statistics>()
+                        .record(&done.text, duration)
+                        .is_err()
+                {
+                    let _ = app.emit_to("main", "storage-error", "saveError");
+                }
             }
         }
 
@@ -184,12 +193,16 @@ fn record(
     prefs: &Preferences,
     commands: &Receiver<Action>,
     mut trigger: Trigger,
-    cache: &mut Option<(String, Models)>,
-) -> Result<Option<(String, u64)>, &'static str> {
+    cache: &mut Option<(String, EngineModels)>,
+) -> Result<Option<(String, Duration)>, &'static str> {
     if let Trigger::File(path) = trigger {
         prepare(app, &prefs.lang, cache)?;
-        let mut session = Session::new(&cache.as_ref().unwrap().1, &prefs.lang, Default::default())
-            .map_err(|_| "modelError")?;
+        let mut session = Session::new(
+            &cache.as_ref().unwrap().1.recognizer,
+            &prefs.lang,
+            Default::default(),
+        )
+        .map_err(|_| "modelError")?;
         let mut transcript = Transcript::default();
         transcript.begin(&mut session);
         let mut count = 0u64;
@@ -227,7 +240,10 @@ fn record(
         if transcript.text.trim().is_empty() {
             return Err("noSpeech");
         }
-        return Ok(Some((transcript.text, count.div_ceil(16000))));
+        return Ok(Some((
+            transcript.text,
+            Duration::from_secs(count.div_ceil(16000)),
+        )));
     }
     let capture = audio::start(&prefs.device)?;
     let start = Instant::now();
@@ -239,13 +255,18 @@ fn record(
         },
     );
     prepare(app, &prefs.lang, cache)?;
-    let mut session = Session::new(&cache.as_ref().unwrap().1, &prefs.lang, Default::default())
-        .map_err(|_| "modelError")?;
+    let mut session = Session::new(
+        &cache.as_ref().unwrap().1.recognizer,
+        &prefs.lang,
+        Default::default(),
+    )
+    .map_err(|_| "modelError")?;
     let mut transcript = Transcript::default();
     transcript.begin(&mut session);
     let mut last = start;
-    let mut level: f32 = 0.0;
+    let mut meter = audio::VoiceMeter::new(&cache.as_ref().unwrap().1.detector);
     let mut heartbeat = Instant::now();
+    let mut frames = 0u64;
     'listening: loop {
         while let Ok(action) = commands.try_recv() {
             if let Action::Unload(reply) = action {
@@ -268,9 +289,8 @@ fn record(
         }
         if let Ok(samples) = capture.input.recv_timeout(Duration::from_millis(20)) {
             heartbeat = Instant::now();
-            let rms =
-                (samples.iter().map(|x| x * x).sum::<f32>() / samples.len().max(1) as f32).sqrt();
-            level = level.max((rms * 4.).sqrt().min(1.));
+            frames += samples.len() as u64;
+            meter.push(&samples);
             transcript.apply(session.push(&samples));
         }
         if last.elapsed() > Duration::from_millis(50) {
@@ -281,31 +301,31 @@ fn record(
                     phase: "listening",
                     text: preview(&transcript),
                     seconds: start.elapsed().as_secs(),
-                    level,
+                    level: meter.take(),
                     ..Default::default()
                 },
             );
-            level *= 0.46;
         }
     }
-    let duration = start.elapsed().as_secs().max(1);
     drop(capture.stream);
     send(
         app,
         Status {
             phase: "transcribing",
             text: preview(&transcript),
-            seconds: duration,
+            seconds: start.elapsed().as_secs().max(1),
             ..Default::default()
         },
     );
     for samples in capture.input.try_iter() {
+        frames += samples.len() as u64;
         transcript.apply(session.push(&samples));
     }
     transcript.end(&mut session);
     if transcript.text.trim().is_empty() {
         return Err("noSpeech");
     }
+    let duration = Duration::from_secs_f64(frames as f64 / f64::from(tinyasr::SAMPLE_RATE));
     Ok(Some((transcript.text, duration)))
 }
 

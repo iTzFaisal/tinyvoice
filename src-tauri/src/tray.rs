@@ -90,6 +90,7 @@ fn build(
             &item("open", true, Some("CmdOrCtrl+Comma"))?,
             &item("startRecording", !busy, None)?,
             &item("file", !busy, None)?,
+            &item("statistics", true, None)?,
             &PredefinedMenuItem::separator(app)?,
             &microphones,
             &languages,
@@ -137,6 +138,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             match id {
                 "quit" => app.exit(0),
                 "open" => show(app, "dictate"),
+                "statistics" => show(app, "statistics"),
                 "check" => {
                     show(app, "settings");
                     crate::releases::check(app, true);

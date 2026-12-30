@@ -27,7 +27,6 @@ function createMotion() {
     left: createRef<SVGPathElement>(),
     right: createRef<SVGPathElement>(),
     levels: createRef<SVGPathElement>(),
-    mark: createRef<SVGPathElement>(),
     halo: createRef<SVGSVGElement>(),
   }
 }
@@ -53,111 +52,108 @@ function mix(a: number, b: number, fraction: number) {
   return a + (b - a) * fraction
 }
 
-function pulse(position: number, time: number) {
-  const crest = 0.5 + 0.5 * Math.cos(position * 0.72 - time * 0.005)
-  return 0.12 + 0.88 * crest * crest * (0.78 + 0.22 * Math.cos(position * 0.32 + time * 0.0027))
-}
-
-const interval = 44
-
 export function useWaveMotion(state: Recording, enabled = true) {
   const motion = useMemo(createMotion, [])
-  const input = useRef(state)
-  const wake = useRef<() => void>(undefined)
-  useLayoutEffect(() => {
-    input.current = state
-    wake.current?.()
-  }, [state])
+  const update = useRef<(next: Recording) => void>(undefined)
 
   useLayoutEffect(() => {
     if (!enabled) return
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-    const trail = new Float32Array(26)
-    let elapsed = 0
-    let previous = 0
+    const from = new Float32Array(26)
+    const to = new Float32Array(26)
+    const current = new Float32Array(26)
     let frame = 0
-    let envelope = 0
-    let processing = 0
-    let active = 0
-    let offset = 0
+    let expiry = 0
+    let start = 0
+    let idle = false
+    let settled = false
 
-    function paint(now: number) {
-      frame = 0
-      const { phase, level } = input.current
-      const live = phase !== 'idle'
-      const still = reduced.matches
-      const listening = phase === 'listening'
-      const dt = previous ? Math.min(64, Math.max(0, now - previous)) : 0
-      previous = now
-      elapsed += dt
-      const target = listening ? level : 0
-      const tau = target > envelope ? 55 : 155
-      const before = envelope
-      envelope = still ? target : mix(envelope, target, 1 - Math.exp(-dt / tau))
-      active = still ? Number(live) : mix(active, Number(live), 1 - Math.exp(-dt / 72))
-      if (!live && active < 0.004) active = 0
-      const busy = Number(live && !listening)
-      processing = still ? busy : mix(processing, busy, 1 - Math.exp(-dt / 95))
-      offset += dt
-      while (offset >= interval) {
-        trail.copyWithin(1, 0, trail.length - 1)
-        offset -= interval
-        trail[0] = mix(before, envelope, 1 - offset / dt)
-      }
-      const time = still ? 0 : elapsed
-      if (still) trail.fill(envelope)
-      function amplitude(i: number) {
-        const voice = i ? mix(trail[i], trail[i - 1], offset / interval) : envelope
-        return mix(voice, pulse(i, time) * 0.88, processing)
-      }
+    function draw() {
       function side(index: number, node: SVGPathElement | null) {
         if (!node) return
         const series = peaks[index]
         node.setAttribute(
           'd',
-          path(series.length, 9, 4, 42, (i) =>
-            mix(series[i], 4 + amplitude(i) * (28 + series[i] * 0.8), active),
-          ),
+          path(series.length, 9, 4, 42, (i) => {
+            if (idle) return series[i]
+            const strength = current[0] * 0.48 + current[i] * 0.52
+            return 4 + strength * (15 + series[i]) * (1 - i * 0.017)
+          }),
         )
       }
       side(0, motion.left.current)
       side(1, motion.right.current)
       motion.levels.current?.setAttribute(
         'd',
-        path(26, 5.5, 3, 13, (i) => 3 + 21 * amplitude(25 - i)),
+        path(26, 5.5, 3, 13, (i) => 3 + 21 * current[25 - i]),
       )
-      motion.mark.current?.setAttribute(
-        'd',
-        path(5, 6, 3.5, 14, (i) => 6 + 17 * pulse(i * 1.45, time)),
-      )
-      if (motion.halo.current) {
-        const scale =
-          1 + active * mix(envelope, 0.35 + 0.18 * Math.sin(time * 0.004), processing) * 0.12
-        motion.halo.current.style.transform = 'scale(' + scale + ')'
-      }
-      if ((live || active > 0) && !still && !document.hidden) frame = requestAnimationFrame(paint)
-      else previous = 0
+      if (motion.halo.current)
+        motion.halo.current.style.transform = 'scale(' + (1 + current[0] * 0.12) + ')'
     }
 
-    function restart() {
+    function paint(now: number, immediate = false) {
+      frame = 0
+      const duration = to[0] ? 105 : 178
+      const progress =
+        immediate || reduced.matches || document.hidden
+          ? 1
+          : Math.min(1, Math.max(0, (now - start) / duration))
+      const eased = 1 - (1 - progress) ** 2
+      for (let i = 0; i < current.length; i++) current[i] = mix(from[i], to[i], eased)
+      draw()
+      if (progress < 1) frame = requestAnimationFrame(paint)
+      else if (!to[0]) settled = true
+    }
+
+    function change(level: number, resting: boolean) {
+      if (
+        !level &&
+        settled &&
+        resting === idle &&
+        (!motion.levels.current || motion.levels.current.hasAttribute('d'))
+      )
+        return
+      idle = resting
       cancelAnimationFrame(frame)
-      previous = 0
-      paint(performance.now())
+      settled = false
+      from.set(current)
+      if (level) {
+        to.copyWithin(1, 0, to.length - 1)
+        to[0] = level
+      } else to.fill(0)
+      start = performance.now()
+      const immediate = idle || (!level && !current.some(Boolean))
+      paint(start, immediate)
     }
-    wake.current = () => {
-      if (!frame && !document.hidden) paint(performance.now())
+
+    function silence() {
+      change(0, false)
     }
-    restart()
-    document.addEventListener('visibilitychange', restart)
-    reduced.addEventListener('change', restart)
+    update.current = (next) => {
+      window.clearTimeout(expiry)
+      const level = next.phase === 'listening' && next.level > 0.04 ? Math.min(1, next.level) : 0
+      if (!level && frame && !to[0] && next.phase !== 'idle') return
+      change(level, next.phase === 'idle')
+      if (level) expiry = window.setTimeout(silence, 220)
+    }
+    function sync() {
+      cancelAnimationFrame(frame)
+      paint(start, true)
+    }
+    reduced.addEventListener('change', sync)
+    document.addEventListener('visibilitychange', sync)
     return () => {
+      update.current = undefined
       cancelAnimationFrame(frame)
-      wake.current = undefined
-      document.removeEventListener('visibilitychange', restart)
-      reduced.removeEventListener('change', restart)
+      window.clearTimeout(expiry)
+      reduced.removeEventListener('change', sync)
+      document.removeEventListener('visibilitychange', sync)
     }
   }, [enabled, motion])
 
+  useLayoutEffect(() => {
+    update.current?.(state)
+  }, [state, enabled])
   return motion
 }
 
@@ -189,10 +185,10 @@ export function Levels({ motion, compact = false }: { motion: Motion; compact?: 
   )
 }
 
-export function WaveMark({ motion }: { motion: Motion }) {
+export function WaveMark() {
   return (
     <svg className="wave-mark" viewBox="0 0 27.5 28" aria-hidden="true">
-      <path ref={motion.mark} />
+      <path d="M1.75 12v4 M7.75 8v12 M13.75 4v20 M19.75 8v12 M25.75 12v4" />
     </svg>
   )
 }

@@ -3,11 +3,13 @@ import { listen } from '@tauri-apps/api/event'
 import { useEffect, useRef } from 'react'
 import locales from './locales.json'
 import engine from '../engine.json'
+import type { Days } from './statistics'
 
 export type Locale = keyof typeof locales
 export type Strings = typeof locales.en
 export type Message = keyof Strings
-export type Tab = 'dictate' | 'history' | 'settings' | 'models' | 'cache' | 'shortbar'
+export type Tab =
+  'dictate' | 'history' | 'statistics' | 'settings' | 'models' | 'cache' | 'shortbar'
 export type BarSize = 'small' | 'medium' | 'large'
 export type Bar = { size: BarSize; position: { x: number; y: number } | null }
 export type Space = {
@@ -22,6 +24,7 @@ export type Preferences = {
   device: string
   shortcut: string
   pushToTalk: boolean
+  typingSpeed: number
   shortbar: Bar
   interfaceLanguage: Locale | null
   paste: boolean
@@ -66,6 +69,8 @@ export const native = {
   tray: (labels: string[][], inputs: string[], busy: boolean) =>
     invoke<void>('refresh_tray', { labels, inputs, busy }),
   transcribe: () => invoke<void>('transcribe'),
+  statistics: () => invoke<Days>('statistics'),
+  clearStatistics: () => invoke<void>('clear_statistics'),
   storage: () => invoke<Space>('storage'),
   remove: (lang: string) => invoke<Space>('remove_pack', { lang }),
   clearCache: () => invoke<Space>('clear_cache'),

@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import {
   CaretDownIcon,
@@ -24,6 +32,9 @@ type Picker = {
   disabled?: boolean
   search?: Strings
   showFlag?: boolean
+  children?: ReactNode
+  caption?: string
+  hint?: string
 }
 
 function normalize(text: string) {
@@ -59,6 +70,9 @@ export function Pick({
   disabled,
   search,
   showFlag = Boolean(search),
+  children,
+  caption,
+  hint,
 }: Picker) {
   const button = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -175,7 +189,7 @@ export function Pick({
         ref={button}
         className="select"
         aria-label={label}
-        title={active?.label}
+        title={hint ?? active?.label}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -193,7 +207,7 @@ export function Pick({
             {languageFlag(value)}
           </span>
         )}
-        <span dir="auto">{active?.label || value}</span>
+        {children ?? <span dir="auto">{active?.label || value}</span>}
         <CaretDownIcon weight="bold" />
       </button>
       {placement &&
@@ -211,6 +225,7 @@ export function Pick({
                 setPlacement(undefined)
             }}
           >
+            {caption && <div className="picker-caption">{caption}</div>}
             {search && (
               <div className="search">
                 <MagnifyingGlassIcon weight="bold" />

@@ -23,6 +23,7 @@
 <p align="center">
   <a href="https://github.com/itskabanov/tinyvoice/releases/latest"><strong>Download</strong></a> ·
   <a href="#first-dictation">First dictation</a> ·
+  <a href="#dictation-statistics">Statistics</a> ·
   <a href="#languages-and-models">Languages</a> ·
   <a href="#automatic-updates">Updates</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -40,7 +41,7 @@ Choose an installer from the [latest release](https://github.com/itskabanov/tiny
 | Windows x64 | Run the `.exe` installer. |
 | Linux x64 | Install the `.deb` or `.rpm`, or make the `.AppImage` executable and run it. |
 
-The initial macOS build is ad hoc signed and has no Apple notarization. The Windows installer has no publisher certificate. Your OS may display a warning. The `.sig` files and `.app.tar.gz` archive are for the built-in updater.
+The macOS build is ad hoc signed and has no Apple notarization. The Windows installer has no publisher certificate. Your OS may display a warning. The `.sig` files and `.app.tar.gz` archive are for the built-in updater.
 
 ## First dictation
 
@@ -58,7 +59,7 @@ The initial macOS build is ad hoc signed and has no Apple notarization. The Wind
 | Windows | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | System tray |
 | Linux | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Desktop tray on supported desktops |
 
-On macOS the first launch opens the main window. Subsequent launches start in the menu bar, with no Dock icon. Closing the window leaves the shortcut active. Choose **Open TinyVoice** in the menu bar to reach dictation, history and settings. The tray menu also lets you switch microphones and spoken languages, check for updates and quit.
+On macOS the first launch opens the main window. Subsequent launches start in the menu bar, with no Dock icon. Closing the window leaves the shortcut active. Choose **Open TinyVoice** in the menu bar to reach dictation, history, statistics and settings. The tray menu also lets you switch microphones and spoken languages, check for updates and quit.
 
 If macOS blocks dictation, click **Allow microphone access** in TinyVoice. Permission prompts fade after five seconds. Reopen Settings to see any outstanding requests. If you previously denied access, this opens **System Settings → Privacy & Security → Microphone**. Enable TinyVoice, then return to the app and start dictation. You can check the input level while speaking and switch microphones at the bottom of the window.
 
@@ -94,6 +95,20 @@ Open **Settings → Dictation bar** to pick a size and drag the preview into pla
 Choose **Start Recording…** from the tray to start hands-free transcription from the selected microphone. Use **Stop** to finish. Only audio from the selected microphone is captured. Make sure everyone agrees before transcribing.
 
 Choose **Transcribe File…** to open a local audio file. Choose the spoken language first. Supported formats include WAV, MP3, M4A, FLAC and Ogg Vorbis. The app decodes audio in chunks, mixes the channels and resamples to 16 kHz. The result is copied to the clipboard and added to the current session’s history. Press **Esc** to cancel.
+
+The microphone waveform responds to speech detected locally by Silero. It settles during pauses and stays still while TinyVoice finishes recognition. The meter only affects the display. The recognizer receives the complete recording.
+
+## Dictation statistics
+
+Click the bar chart in the window header or choose **Statistics** from the tray. View today or yesterday by hour, the last 7 or 30 calendar days by day, or all recorded activity. Hover over a bar or focus the chart and use the arrow keys to inspect a time interval.
+
+<p align="center">
+  <img src="docs/statistics.png" width="600" alt="A sample week in TinyVoice with 2,197 words across 56 dictations and an estimated 37 minutes saved.">
+</p>
+
+TinyVoice counts completed microphone dictations from the first use of this feature. Audio file imports, canceled recordings and empty results are excluded. The speaking rate is the total word count divided by the total minutes recorded, including pauses. ICU4X identifies word boundaries across writing systems.
+
+**Time saved** estimates how long typing the same words would take, minus the recorded time. Click the green estimate to set your typing speed. It starts at 40 words per minute. An estimate below zero displays as zero. Clearing statistics resets every period and leaves session history intact.
 
 ## Languages and models
 
@@ -143,6 +158,7 @@ Choose **Check for Updates…** in the tray to check manually. When automatic ap
 
 - Audio is processed in memory on your computer. TinyVoice does not save recordings or send speech to a server.
 - **History** keeps up to 100 transcripts in memory for search and copying. Clear it at any time or quit to end the session.
+- **Statistics** keeps local counters across restarts. Use the trash button on that page and confirm **Clear** to erase them.
 - The last copied text may remain on your clipboard or in a clipboard manager after you quit.
 - Model downloads and update checks contact GitHub. No account or API key is required.
 

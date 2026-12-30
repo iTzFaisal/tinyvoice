@@ -4,6 +4,7 @@ import {
   CheckIcon as Check,
   HandTapIcon as HandTap,
   CaretLeftIcon as ChevronLeft,
+  ChartBarIcon as ChartBar,
   ClipboardTextIcon as ClipboardPaste,
   ClockCounterClockwiseIcon as Clock3,
   CopyIcon as Copy,
@@ -51,6 +52,7 @@ import './settings.css'
 
 import { Sticker, prepareStickers } from './Sticker'
 import ModelSetup from './ModelSetup'
+import { StatisticsPage } from './StatisticsPage'
 
 const meter = location.hash === '#meter'
 if (meter) document.documentElement.className = 'meter'
@@ -657,6 +659,11 @@ function App({ initial }: { initial: Snapshot }) {
               <Clock3 />
             </IconButton>
           )}
+          {tab !== 'statistics' && !subpage && (
+            <IconButton label={t.statistics} action={() => setTab('statistics')}>
+              <ChartBar />
+            </IconButton>
+          )}
           {tab !== 'settings' && !subpage && (
             <IconButton label={t.settings} action={() => setTab('settings')}>
               <Settings2 />
@@ -724,7 +731,7 @@ function App({ initial }: { initial: Snapshot }) {
                 >
                   <Mic className="record-mic" weight="fill" />
                   <Square className="record-stop" weight="fill" />
-                  <WaveMark motion={motion} />
+                  <WaveMark />
                 </button>
               </div>
               <Wave motion={motion} reverse />
@@ -811,6 +818,16 @@ function App({ initial }: { initial: Snapshot }) {
       )}
       {tab === 'history' && (
         <History t={t} locale={locale} entries={entries} copy={copy} clear={() => setEntries([])} />
+      )}
+      {tab === 'statistics' && (
+        <StatisticsPage
+          t={t}
+          locale={locale}
+          latest={latest?.at}
+          issue={issue}
+          typingSpeed={prefs.typingSpeed}
+          setTypingSpeed={(typingSpeed) => save({ typingSpeed })}
+        />
       )}
       {tab === 'settings' && (
         <section

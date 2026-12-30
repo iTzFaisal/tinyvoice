@@ -1,6 +1,6 @@
 [package]
 name = "tinyvoice"
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 description = "Local dictation from your menu bar"
 license = "Apache-2.0"
@@ -16,6 +16,8 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sys-locale = "0.3"
+icu_segmenter = "2.4"
+time = { version = "0.3", features = ["local-offset"] }
 cpal = "0.16"
 tinyasr = { path = "../.vendor/tinyasr" }
 flate2 = "1"

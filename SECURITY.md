@@ -8,6 +8,7 @@ Include the TinyVoice version, operating system, affected feature and the smalle
 
 - The native process opens the selected microphone for a dictation. tinyasr processes samples in memory. TinyVoice does not save audio files.
 - The main window holds up to 100 transcripts in memory. Closing the window keeps this session alive. Clear history or quit to discard the entries.
+- The configuration directory contains `statistics.json` after a successful microphone dictation. It stores daily word counts, recording durations and dictation counts by local completion date. Each new dictation drops hourly word counts older than yesterday. Statistics contain no transcript text or audio. Clearing history or the model cache preserves these counters. Clear them separately in **Statistics**.
 - The system clipboard receives the final text. Clearing history does not clear the clipboard, other apps, clipboard managers or OS clipboard sync.
 - The app stores language, microphone name, shortcut and feature settings in its local configuration directory. Model files live in the app data directory or the application bundle.
 - Model downloads go to GitHub. Checks request the public tinyasr file catalog. Downloads reveal which file was requested and ordinary network metadata such as the originating IP address. The updater sends no recordings or transcripts.
