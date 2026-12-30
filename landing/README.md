@@ -18,7 +18,7 @@ Open the [statistics demo](http://127.0.0.1:4173/en/#statistics) or use the char
 
 ## Publishing
 
-The Website workflow deploys only the contents of `landing/dist` to GitHub Pages. It runs on website changes to main, on published releases and on manual dispatch. Set the custom domain to the hostname in `CNAME` in the repository's Pages settings.
+The Website workflow deploys only the contents of `landing/dist` to GitHub Pages. The Pages environment accepts deployments from `main`. Push website changes to that branch or run the workflow manually from it. Set the custom domain to the hostname in `CNAME` in the repository's Pages settings.
 
 English is the fallback. Each language has a static entry page, an alternate language link, localized search and sharing metadata, and a 1440 × 756 JPEG in `share/`. Opening a language URL selects that translation and restores the clean root address in the browser. The language picker remembers the choice locally.
 
