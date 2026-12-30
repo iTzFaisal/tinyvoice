@@ -84,6 +84,20 @@ for (const lang of Object.keys(languages)) {
     assert.equal((html.match(/hreflang=/g) || []).length, 12)
     assert.ok(html.includes('rel="canonical" href="https://tinyvoice.org/' + lang + '/"'))
     const schema = JSON.parse(/<script type="application\/ld\+json">(.+?)<\/script>/.exec(html)[1])
+    assert.ok(schema.featureList.includes(t.statsTitle))
+    assert.ok(html.includes('data-panel="statsTitle"'))
+    assert.ok(html.includes('data-feature="statistics"') && html.includes('id="statistics"'))
+    for (const key of [
+      'statsTitle',
+      'statsText',
+      'sampleWeek',
+      'timeSaved',
+      'words',
+      'wpm',
+      'dictations',
+    ]) {
+      assert.ok(t[key] && html.includes('data-t="' + key + '">' + t[key] + '<'), key)
+    }
     assert.equal(schema.image, 'https://tinyvoice.org/share/' + lang + '.jpg')
     assert.ok(html.includes('property="og:image" content="' + schema.image + '"'))
     assert.ok(text('sitemap.xml').includes(schema.image))
@@ -107,5 +121,19 @@ test('All pages request the current stylesheet through the CDN', () => {
   const hash = createHash('sha256').update(readFileSync('dist/site.css')).digest('hex')
   for (const path of ['', ...Object.keys(languages).map((code) => code + '/')]) {
     assert.ok(text(path + 'index.html').includes('href="/site.css?v=' + hash.slice(0, 12) + '"'))
+  }
+})
+
+test('All pages and their local module imports use the same script revision', () => {
+  const revision = text('index.html').match(/src="\/main\.js\?v=([a-f0-9]{12})"/)[1]
+  for (const code of Object.keys(languages))
+    assert.ok(text(code + '/index.html').includes('src="/main.js?v=' + revision + '"'))
+  for (const script of ['main.js', 'github.mjs']) {
+    const imports = [...text(script).matchAll(/from '\.\/([^']+)'/g)]
+    assert.ok(imports.length)
+    for (const [, path] of imports) {
+      assert.ok(path.endsWith('?v=' + revision), path)
+      assert.ok(existsSync('dist/' + path.split('?')[0]))
+    }
   }
 })

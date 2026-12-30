@@ -14,6 +14,8 @@ python3 -m http.server 4173 --directory dist --bind 127.0.0.1
 
 Open [the local preview](http://127.0.0.1:4173/). The demo plays sample transcripts without requesting microphone access. Press the microphone to pause or resume it.
 
+Open the [statistics demo](http://127.0.0.1:4173/en/#statistics) or use the chart icon in the app preview. Select a bar to inspect a day and select it again to return to the week. The chart uses sample data and the app’s default typing speed of 40 words per minute. It never reads local dictation history.
+
 ## Publishing
 
 The Website workflow deploys only the contents of `landing/dist` to GitHub Pages. It runs on website changes to main, on published releases and on manual dispatch. Set the custom domain to the hostname in `CNAME` in the repository's Pages settings.

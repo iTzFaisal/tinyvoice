@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { languages, translations, seo } from './locales.mjs'
+import { languages, translations, seo, featureList } from './locales.mjs'
 import { version, repository, installers, release } from './platform.mjs'
 
 const origin = 'https://' + readFileSync('CNAME', 'utf8').trim()
@@ -8,7 +8,22 @@ const address = readFileSync('assets/gram-qr.svg', 'utf8').match(
   /<title>([A-Za-z0-9_-]{48})<\/title>/,
 )[1]
 const cssVersion = createHash('sha256').update(readFileSync('site.css')).digest('hex').slice(0, 12)
-const template = readFileSync('template.html', 'utf8').replace('href="site.css"', 'href="site.css?v=' + cssVersion + '"')
+const modules = [
+  'main.js',
+  'catalog.js',
+  'platform.mjs',
+  'preview.js',
+  'locales.mjs',
+  'support.js',
+  'github.mjs',
+]
+const jsVersion = createHash('sha256')
+  .update(modules.map((name) => readFileSync(name, 'utf8')).join('\0'))
+  .digest('hex')
+  .slice(0, 12)
+const template = readFileSync('template.html', 'utf8')
+  .replace('href="site.css"', 'href="site.css?v=' + cssVersion + '"')
+  .replace('src="main.js"', 'src="main.js?v=' + jsVersion + '"')
 const locales = Object.keys(languages)
 const urlFor = (lang) => origin + '/' + (lang ? lang + '/' : '')
 const alternates = [...locales.map((code) => [code, urlFor(code)]), ['x-default', urlFor()]]
@@ -25,7 +40,7 @@ const glyphs = new Map(
 )
 function icon(id) {
   if (!glyphs.has(id)) throw new Error('Unknown icon ' + id)
-  if (id === 'X' || id === 'ArrowUp') {
+  if (id === 'X' || id === 'ArrowUp' || id === 'ChartBar') {
     const { box, path } = glyphs.get(id)
     return '<svg class="ic" aria-hidden="true" viewBox="' + box + '">' + path + '</svg>'
   }
@@ -54,7 +69,7 @@ function page(lang, t, root = false) {
     license: repository + '/blob/main/LICENSE',
     downloadUrl: repository + '/releases/latest',
     image,
-    featureList: [t.offline, t.keyTitle, t.barTitle, t.pasteTitle, t.fileTitle],
+    featureList: featureList(t),
     offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
   }
   const meta = [
@@ -158,23 +173,18 @@ function page(lang, t, root = false) {
 }
 if (output !== '.') {
   mkdirSync(output, { recursive: true })
-  cpSync('verification',output,{recursive:true})
+  cpSync('verification', output, { recursive: true })
   const key = readFileSync('indexnow.txt', 'utf8').trim()
   if (!/^[a-f0-9]{32}$/.test(key)) throw new Error('Invalid IndexNow key')
   writeFileSync(output + '/' + key + '.txt', key)
-  for (const file of [
-    'assets',
-    'site.css',
-    'main.js',
-    'catalog.js',
-    'platform.mjs',
-    'preview.js',
-    'locales.mjs',
-    'support.js',
-    'github.mjs',
-    'share',
-    'CNAME',
-  ])
+  for (const name of modules) {
+    const source = readFileSync(name, 'utf8')
+    writeFileSync(
+      output + '/' + name,
+      source.replace(/(from '\.\/\w+\.m?js)'/g, '$1?v=' + jsVersion + "'"),
+    )
+  }
+  for (const file of ['assets', 'site.css', 'share', 'CNAME'])
     cpSync(file, output + '/' + file, { recursive: true })
 }
 writeFileSync(output + '/index.html', page('en', translations.en, true))

@@ -604,7 +604,7 @@ main > section.hero > .wrap:not(.grid) {
 .overlay strong {
   font-size: 4cqw;
 }
-#panel > * {
+#panel > :is(p, a) {
   display: flex;
   align-items: center;
   min-height: 13cqw;
@@ -613,7 +613,7 @@ main > section.hero > .wrap:not(.grid) {
   background: #1b2b44;
   border-radius: 3cqw;
 }
-#panel .ic {
+#panel a .ic {
   color: #60afff;
 }
 .facts {
@@ -784,7 +784,8 @@ details p {
 kbd,
 .recorder,
 .note,
-.audio-file {
+.audio-file,
+#statistics .week-demo {
   border: 1px solid #ffffff40;
   background: linear-gradient(#22344f, #101b2a);
   color: white;
@@ -850,6 +851,150 @@ kbd:last-child {
 .audio-file {
   text-align: center;
   font-size: 3.5cqw;
+}
+#statistics {
+  padding-block: 4cqw;
+}
+.week-demo {
+  width: 86%;
+  font: 500 max(12px, 2.7cqw)/1.25 var(--font-text);
+  font-variant-numeric: tabular-nums;
+}
+#panel .week-demo {
+  width: 100%;
+  margin-top: 3cqw;
+  font-size: 3.2cqw;
+}
+.week-heading,
+.week-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+}
+.week-heading {
+  justify-content: space-between;
+}
+.week-demo .week-heading strong {
+  font-size: 1.12em;
+  font-weight: 570;
+  text-wrap: balance;
+}
+.week-heading strong::first-letter {
+  text-transform: uppercase;
+}
+.week-heading > span {
+  background: #49db9a1a;
+  border-radius: 100px;
+  padding: 1.15cqw 2cqw;
+  color: #5ce6aa;
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+.week-heading bdi {
+  font-weight: 660;
+}
+.week-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: max(7cqw, 2.1em) 0 2.6cqw;
+  background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 7cqw);
+}
+.week-demo .week-chart button {
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  grid-template-rows: 14cqw auto;
+  gap: 1.2cqw;
+  padding: 0;
+  width: 100%;
+  aspect-ratio: auto;
+  border-radius: 1cqw;
+  color: #b5c5da;
+  font: inherit;
+}
+.week-chart button > span {
+  position: relative;
+  width: 100%;
+  height: var(--height);
+}
+.week-chart button > span::before {
+  content: '';
+  position: absolute;
+  inset: 0 23.5%;
+  border-radius: 1.2cqw 1.2cqw 0.4cqw 0.4cqw;
+  background: linear-gradient(#41c4ff, #1684fe);
+  opacity: 0.5;
+  transition: opacity 0.18s;
+  transform-origin: bottom;
+  animation: grow-bar 0.42s var(--delay) cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+@keyframes grow-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+.week-chart b {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.6cqw);
+  transform: translateX(-50%);
+  color: var(--ink);
+  font-size: 0.9em;
+  font-weight: 610;
+}
+.week-chart small {
+  font-size: 0.88em;
+  text-transform: capitalize;
+}
+.week-chart:not(:has([aria-pressed='true'])) .peak,
+.week-demo .week-chart button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  color: #68caff;
+  background: none;
+}
+.week-chart:not(:has([aria-pressed='true'])) .peak span::before,
+.week-chart button:is(:hover, :focus-visible, [aria-pressed='true']) span::before {
+  opacity: 1;
+}
+.week-demo dl {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 0.9fr;
+  margin: 0;
+  padding-top: 2.5cqw;
+  border-top: 1px solid var(--line);
+  color: #b5c5da;
+  font-size: 0.94em;
+}
+.week-demo dl div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-wrap: balance;
+}
+.week-demo dl div + div {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 3.2cqw;
+}
+.week-demo dd {
+  margin: 0.8cqw 0 0;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 1.65em;
+  font-weight: 630;
+  line-height: 1.1;
+}
+@container (max-width: 430px) {
+  #statistics .week-demo {
+    width: 92%;
+  }
+  #statistics .week-heading {
+    font-size: min(3.15cqw, 12px);
+  }
+  .week-demo dl {
+    grid-template-columns: 1.05fr 1.3fr 1fr;
+  }
+  .week-demo dl div + div {
+    padding-inline-start: 2.3cqw;
+  }
 }
 .intro p {
   font-size: 19px;
@@ -1152,6 +1297,9 @@ footer.closing {
     aspect-ratio: 1.75;
     min-height: 0;
   }
+  .scene:has(#statistics:not([hidden])) {
+    aspect-ratio: auto;
+  }
   .feature-grid {
     position: relative;
   }
@@ -1295,6 +1443,13 @@ footer.closing {
   }
   .feature-list button {
     gap: 12px;
+    padding-block: 10px;
+  }
+  .feature-list {
+    gap: 5px;
+  }
+  .columns.feature-grid {
+    gap: 24px;
   }
   .feature-list b {
     font-size: 18px;

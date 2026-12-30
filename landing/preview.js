@@ -1,3 +1,64 @@
+const week = [
+  { words: 184, seconds: 92, dictations: 5 },
+  { words: 326, seconds: 154, dictations: 8 },
+  { words: 92, seconds: 48, dictations: 3 },
+  { words: 410, seconds: 190, dictations: 10 },
+  { words: 265, seconds: 137, dictations: 7 },
+  { words: 548, seconds: 255, dictations: 14 },
+  { words: 372, seconds: 179, dictations: 9 },
+]
+
+function showWeek(card, t) {
+  const lang = document.documentElement.lang
+  const number = new Intl.NumberFormat(lang)
+  const minutes = new Intl.NumberFormat(lang, {
+    style: 'unit',
+    unit: 'minute',
+    unitDisplay: 'short',
+  })
+  const short = new Intl.DateTimeFormat(lang, { weekday: 'short' })
+  const long = new Intl.DateTimeFormat(lang, { weekday: 'long' })
+  const chart = card.querySelector('.week-chart')
+  const metrics = card.querySelectorAll('dd')
+  const total = (field) => week.reduce((sum, day) => sum + day[field], 0)
+  const peak = Math.max(...week.map((day) => day.words))
+  function display(title, words, seconds, dictations) {
+    card.querySelector('strong').textContent = title
+    const typingSeconds = (words * 60) / 40
+    const saved = Math.max(0, Math.round((typingSeconds - seconds) / 60))
+    card.querySelector('bdi').textContent = '≈ ' + minutes.format(saved)
+    metrics[0].textContent = number.format(words)
+    metrics[1].textContent = number.format(Math.round((words * 60) / seconds))
+    metrics[2].textContent = number.format(dictations)
+  }
+  function reset() {
+    display(t.sampleWeek, total('words'), total('seconds'), total('dictations'))
+  }
+  chart.replaceChildren()
+  week.forEach(({ words, seconds, dictations }, i) => {
+    const date = new Date(2024, 0, 1 + i)
+    const day = document.createElement('button')
+    day.type = 'button'
+    day.setAttribute('aria-pressed', 'false')
+    day.setAttribute('aria-label', long.format(date) + ' · ' + t.words + ' ' + number.format(words))
+    day.classList.toggle('peak', words === peak)
+    day.innerHTML = '<span><b></b></span><small></small>'
+    day.style.setProperty('--height', (100 * words) / peak + '%')
+    day.style.setProperty('--delay', 28 * i + 'ms')
+    day.querySelector('b').textContent = number.format(words)
+    day.querySelector('small').textContent = short.format(date)
+    day.onclick = () => {
+      const select = day.getAttribute('aria-pressed') !== 'true'
+      for (const item of chart.children)
+        item.setAttribute('aria-pressed', String(select && item === day))
+      if (select) display(long.format(date), words, seconds, dictations)
+      else reset()
+    }
+    chart.append(day)
+  })
+  reset()
+}
+
 export function preview(t, icon) {
   const app = document.querySelector('#preview')
   const canvas = app.querySelector('canvas')
@@ -7,10 +68,12 @@ export function preview(t, icon) {
   const timer = app.querySelector('time')
   const state = app.querySelector('#state')
   const panel = app.querySelector('.overlay')
+  const sample = document.querySelector('#statistics .week-demo')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let lines
   let segments
   function prepare() {
+    showWeek(sample, t)
     lines = [t.line1, t.line2, t.line3]
     segments = lines.map((text) => {
       if (!Intl.Segmenter) return text.split(/(?<=\s)/)
@@ -168,18 +231,22 @@ export function preview(t, icon) {
       opener = button
       const view = button.dataset.panel
       panel.querySelector('strong').textContent = t[view]
-      panel.querySelector('#panel').innerHTML =
-        view === 'history'
-          ? lines.map((line) => '<p>' + line + '</p>').join('')
-          : [
-              ['features', t.keyTitle],
-              ['languages', t.languages],
-              ['faq', t.faq],
-            ]
-              .map(
-                ([hash, title]) => '<a href="#' + hash + '">' + title + icon('CaretRight') + '</a>',
-              )
-              .join('')
+      const content = panel.querySelector('#panel')
+      if (view === 'statsTitle') {
+        const card = sample.cloneNode(true)
+        content.replaceChildren(card)
+        showWeek(card, t)
+      } else if (view === 'history') {
+        content.innerHTML = lines.map((line) => '<p>' + line + '</p>').join('')
+      } else {
+        content.innerHTML = [
+          ['features', t.keyTitle],
+          ['languages', t.languages],
+          ['faq', t.faq],
+        ]
+          .map(([hash, title]) => '<a href="#' + hash + '">' + title + icon('CaretRight') + '</a>')
+          .join('')
+      }
       panel.hidden = false
       panel.querySelector('button').focus({ preventScroll: true })
       schedule()

@@ -69,6 +69,7 @@
               <b dir="ltr"><img src="assets/tinyvoice.png" width="26" height="26" alt="">TinyVoice</b>
               <div class="toolset">
                 <button data-panel="history" data-label="history">@ClockCounterClockwise@</button>
+                <button data-panel="statsTitle" data-label="statsTitle">@ChartBar@</button>
                 <button data-panel="settings" data-label="settings">@GearSix@</button>
               </div>
             </div>
@@ -108,6 +109,7 @@
           <button data-feature="bar" aria-pressed="false">@Waveform@ <span><b data-t="barTitle"></b><span data-t="barText"></span></span></button>
           <button data-feature="paste" aria-pressed="false">@CursorText@ <span><b data-t="pasteTitle"></b><span data-t="pasteText"></span></span></button>
           <button data-feature="file" aria-pressed="false">@FileAudio@ <span><b data-t="fileTitle"></b><span data-t="fileText"></span></span></button>
+          <button data-feature="statistics" aria-pressed="false">@ChartBar@ <span><b data-t="statsTitle"></b><span data-t="statsText"></span></span></button>
         </div>
         <div class="scene" data-visual>
           <div data-fx="fluted-glass" data-fx-params='{"speed":0}' aria-hidden="true"></div>
@@ -115,6 +117,20 @@
           <div class="illustration" id="bar" hidden><div class="recorder"><p data-t="line1"></p><div dir="ltr">@X@<div class="mini-wave"></div>00:04 <i>@Stop@</i></div></div></div>
           <div class="illustration" id="paste" hidden><div class="note">@NotePencil@<p data-t="line3"></p></div></div>
           <div class="illustration" id="file" hidden><div class="audio-file">@FileAudio@<div dir="ltr">MP3 · WAV · M4A · FLAC · OGG</div>@ArrowDown@<p data-t="line2"></p></div></div>
+          <div class="illustration" id="statistics" hidden>
+            <div class="week-demo">
+              <div class="week-heading">
+                <strong data-t="sampleWeek"></strong>
+                <span>@Lightning@ <span data-t="timeSaved"></span> <bdi></bdi></span>
+              </div>
+              <div class="week-chart" dir="ltr" role="group" data-label="words"></div>
+              <dl aria-live="polite" aria-atomic="true">
+                <div><dt data-t="words"></dt><dd></dd></div>
+                <div><dt data-t="wpm"></dt><dd></dd></div>
+                <div><dt data-t="dictations"></dt><dd></dd></div>
+              </dl>
+            </div>
+          </div>
         </div>
       </div>
     </div>

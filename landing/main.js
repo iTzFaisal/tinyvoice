@@ -1,5 +1,5 @@
 import { platform, installers } from './platform.mjs'
-import { languages, translations, seo } from './locales.mjs'
+import { languages, translations, seo, featureList } from './locales.mjs'
 import { catalog } from './catalog.js'
 import { preview } from './preview.js'
 import { watchGitHub, formatStars } from './github.mjs'
@@ -14,7 +14,10 @@ let lang
 const t = {}
 const metadata = $('script[type="application/ld+json"]')
 const intro = ['top', 'features', 'languages', 'faq', 'download', 'support']
-const originalSection = location.hash.slice(1)
+const features = $$('[data-feature]')
+const anchor = location.hash.slice(1)
+const initialFeature = features.find((button) => button.dataset.feature === anchor)
+const originalSection = initialFeature ? 'features' : anchor
 const route = location.pathname.split('/')[1]
 const explicit = Object.hasOwn(languages, route)
 if (explicit || location.hash || location.pathname === '/index.html') {
@@ -48,7 +51,12 @@ function localize(code) {
     $('meta[property="og:' + key + '"]').content = value
     $('meta[name="twitter:' + key + '"]').content = value
   }
-  metadata.textContent = JSON.stringify({ ...JSON.parse(metadata.textContent), description, image })
+  metadata.textContent = JSON.stringify({
+    ...JSON.parse(metadata.textContent),
+    description,
+    image,
+    featureList: featureList(t),
+  })
   for (const el of $$('[data-t]')) el.textContent = t[el.dataset.t]
   for (const el of $$('[data-label]')) {
     el.setAttribute('aria-label', t[el.dataset.label])
@@ -256,13 +264,14 @@ function renderCatalog() {
   search.oninput = filter
 }
 renderCatalog()
-for (const el of $$('[data-feature]'))
-  el.onclick = () => {
-    for (const button of $$('[data-feature]')) {
-      button.setAttribute('aria-pressed', String(button === el))
-      document.getElementById(button.dataset.feature).hidden = button !== el
-    }
+function showFeature(selected) {
+  for (const button of features) {
+    button.setAttribute('aria-pressed', String(button === selected))
+    document.getElementById(button.dataset.feature).hidden = button !== selected
   }
+}
+for (const button of features) button.onclick = () => showFeature(button)
+if (initialFeature) showFeature(initialFeature)
 $('.mini-wave').innerHTML = Array.from(
   { length: 32 },
   (_, i) => '<i style="height:' + (20 + 65 * Math.sin(i * 12) ** 2) + '%"></i>',
