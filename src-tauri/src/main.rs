@@ -2,6 +2,7 @@
 
 mod audio;
 mod import;
+mod keyboard;
 mod models;
 mod output;
 mod recorder;
@@ -47,6 +48,8 @@ struct Preferences {
     shortcut: String,
     #[serde(default, rename = "pushToTalk")]
     push_to_talk: bool,
+    #[serde(default, rename = "followKeyboard")]
+    follow_keyboard: bool,
     #[serde(default = "default_typing_speed", rename = "typingSpeed")]
     typing_speed: u16,
     #[serde(default)]
@@ -119,6 +122,7 @@ impl Default for Preferences {
             device: String::new(),
             shortcut: SHORTCUTS[if cfg!(target_os = "macos") { 0 } else { 1 }].into(),
             push_to_talk: false,
+            follow_keyboard: false,
             typing_speed: default_typing_speed(),
             shortbar: shortbar::Shortbar::default(),
             updates: true,
@@ -150,6 +154,7 @@ struct Snapshot {
     shortcuts: [&'static str; 4],
     bound: bool,
     platform: &'static str,
+    keyboard: bool,
     wayland: bool,
     first: bool,
     system: String,
@@ -167,6 +172,7 @@ fn snapshot(app: AppHandle, state: State<AppState>) -> Snapshot {
         shortcuts: SHORTCUTS,
         bound: state.bound.load(Ordering::Acquire),
         platform: std::env::consts::OS,
+        keyboard: keyboard::supported(),
         first: state.first,
         system: system_language(),
         version: app.package_info().version.to_string(),
@@ -374,6 +380,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     if !models::installed(app.handle()).contains(&prefs.lang) {
         prefs.lang = Preferences::default().lang;
+    }
+    if !keyboard::supported() {
+        prefs.follow_keyboard = false;
     }
     if first {
         store(&path, &prefs)?;

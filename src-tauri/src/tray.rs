@@ -1,4 +1,4 @@
-use crate::{AppState, LOCALES, Preferences, audio, models, show, ui_language};
+use crate::{AppState, LOCALES, Preferences, audio, keyboard, models, show, ui_language};
 use tauri::{
     AppHandle, Emitter, Manager, State,
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
@@ -48,12 +48,29 @@ fn build(
         )?;
         microphones.append(&option)?;
     }
-    let lang = labels
-        .iter()
-        .find(|(code, _)| code == &prefs.lang)
-        .map(|(_, name)| title(name))
-        .unwrap_or_else(|| label("language"));
-    let languages = Submenu::new(app, lang, !busy && !labels.is_empty())?;
+    let keyboard = keyboard::supported();
+    let automatic = title(&label("keyboardLanguage"));
+    let lang = if keyboard && prefs.follow_keyboard {
+        format!("🌐 {automatic}")
+    } else {
+        labels
+            .iter()
+            .find(|(code, _)| code == &prefs.lang)
+            .map(|(_, name)| title(name))
+            .unwrap_or_else(|| label("language"))
+    };
+    let languages = Submenu::new(app, lang, !busy && (!labels.is_empty() || keyboard))?;
+    if keyboard {
+        let option = CheckMenuItem::with_id(
+            app,
+            "lang:auto",
+            format!("🌐 {automatic}"),
+            true,
+            prefs.follow_keyboard,
+            None::<&str>,
+        )?;
+        languages.append(&option)?;
+    }
     let installed = models::installed(app);
     let mut separated = false;
     for (code, name) in labels {
@@ -149,6 +166,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
                 }
                 _ if id.starts_with("device:") || id.starts_with("lang:") => {
                     if let Some(lang) = id.strip_prefix("lang:")
+                        && lang != "auto"
                         && !models::installed(app).iter().any(|l| l == lang)
                     {
                         show(app, "dictate");

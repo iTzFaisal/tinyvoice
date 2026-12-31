@@ -6,7 +6,16 @@ import {
   StopIcon,
   XIcon,
 } from '@phosphor-icons/react'
-import { duration, native, type Bar, type BarSize, type Strings, type Recording } from './native'
+import {
+  duration,
+  languageFlag,
+  languageName,
+  native,
+  type Bar,
+  type BarSize,
+  type Strings,
+  type Recording,
+} from './native'
 import { Levels, WaveMark, useWaveMotion } from './Wave'
 
 const segmenter =
@@ -92,6 +101,7 @@ export function Meter({
     if (active) last.current = state
   }, [active, state])
   const { text, seconds } = active ? state : last.current
+  const language = state.lang || last.current.lang
   const controls = (
     <>
       <button
@@ -104,6 +114,16 @@ export function Meter({
       </button>
       <Levels motion={motion} compact={compact} />
       {!compact && <time>{duration(seconds)}</time>}
+      {language && (
+        <span
+          className="flag bar-flag"
+          role="img"
+          title={languageName(language, 'en')}
+          aria-label={languageName(language, 'en')}
+        >
+          {languageFlag(language)}
+        </span>
+      )}
       <button
         className={'icon state-icon' + (listening ? '' : ' processing')}
         aria-label={listening ? t.stop : status}
@@ -184,6 +204,7 @@ function Demo({ size, t }: { size: BarSize; t: Strings }) {
     message: '',
     level: 0,
     seconds: tick < 0 ? 4 : Math.floor(tick * 0.07),
+    lang: 'en',
   }
   return <Meter t={t} state={state} size={size} demo />
 }
