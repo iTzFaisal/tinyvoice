@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://github.com/itskabanov/tinyvoice/actions/workflows/desktop.yml"><img alt="Desktop build" src="https://github.com/itskabanov/tinyvoice/actions/workflows/desktop.yml/badge.svg"></a>
   <a href="https://github.com/itskabanov/tinyvoice/releases"><img alt="GitHub releases" src="https://img.shields.io/github/v/release/itskabanov/tinyvoice?label=release&amp;color=1687f8"></a>
+  <a href="https://github.com/itskabanov/tinyvoice/releases/latest"><img alt="Total GitHub release downloads" src="https://img.shields.io/github/downloads/itskabanov/tinyvoice/total?label=downloads&amp;color=189968"></a>
   <a href="LICENSE"><img alt="Apache License 2.0" src="https://img.shields.io/badge/license-Apache_2.0-2885ce"></a>
 </p>
 
