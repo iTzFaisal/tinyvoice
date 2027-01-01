@@ -41,7 +41,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libxkbcommon-dev libssl-dev patchelf libfuse2
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libxkbcommon-dev libssl-dev patchelf libfuse2 xvfb xauth xdotool
       - run: npm ci
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: npm run check
@@ -77,6 +77,13 @@ jobs:
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE"/src-tauri/target/release/bundle/appimage/*.AppImage --appimage-extract >/dev/null
           bash "$GITHUB_WORKSPACE/scripts/check-appimage.sh" squashfs-root
+      - if: runner.os == 'Linux'
+        name: Open the AppImage offline on a fresh X11 display
+        shell: bash
+        run: |
+          sudo unshare --net -- runuser -u "$USER" -- env HOME="$(mktemp -d)" \
+            xvfb-run -a dbus-run-session -- bash scripts/smoke-appimage.sh \
+            src-tauri/target/release/bundle/appimage/*.AppImage
       - if: runner.os == 'macOS'
         name: Verify microphone access in the signed app
         run: |
