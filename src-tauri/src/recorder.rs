@@ -134,7 +134,7 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
                 done.text = text;
                 done.message = match app.state::<output::Clipboard>().write(&done.text) {
                     Err(e) => e,
-                    Ok(()) if output::paste(target).is_some() => "",
+                    Ok(()) if output::paste(target, &done.text).is_some() => "",
                     Ok(()) => "copied",
                 };
                 if from_mic

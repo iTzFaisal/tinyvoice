@@ -4625,6 +4625,7 @@ version = "0.1.7"
 dependencies = [
  "arboard",
  "block2",
+ "cc",
  "cpal",
  "enigo",
  "flate2",

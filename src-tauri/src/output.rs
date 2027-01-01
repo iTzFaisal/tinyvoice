@@ -84,8 +84,32 @@ pub fn access(prompt: bool) -> bool {
     }
 }
 
-pub fn paste(original: Option<usize>) -> Option<()> {
+#[cfg(target_os = "macos")]
+fn can_post_events() -> bool {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGPreflightPostEventAccess() -> bool;
+    }
+    unsafe { CGPreflightPostEventAccess() }
+}
+
+pub fn paste(original: Option<usize>, #[allow(unused_variables)] text: &str) -> Option<()> {
     let original = original?;
+    if target() != Some(original) {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn tinyvoice_insert_selected_text(pid: i32, bytes: *const u8, length: isize) -> bool;
+        }
+        if !can_post_events() {
+            let pid = i32::try_from(original).ok()?;
+            let length = isize::try_from(text.len()).ok()?;
+            return unsafe { tinyvoice_insert_selected_text(pid, text.as_ptr(), length) }
+                .then_some(());
+        }
+    }
     let mut input = keyboard(false)?;
     if target() != Some(original) {
         return None;
