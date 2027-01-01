@@ -549,6 +549,9 @@
   flex: 1;
   min-width: 0;
 }
+.pill .bar-flag {
+  font-size: 15px;
+}
 .expanded time {
   font-size: 14px;
 }

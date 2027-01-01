@@ -309,7 +309,7 @@ function App({ initial }: { initial: Snapshot }) {
   const completion = useRef(0)
   const holding = useRef(false)
   const ignoreClick = useRef(false)
-  const { locale, installed, platform, wayland, bound } = config
+  const { locale, installed, platform, keyboard, wayland, bound } = config
   const prefs = edits.reduce<Preferences>(
     (current, edit) => ({ ...current, ...edit }),
     config.prefs,
@@ -478,6 +478,13 @@ function App({ initial }: { initial: Snapshot }) {
         ),
     [locale, installed],
   )
+  const speechOptions = useMemo(
+    () =>
+      keyboard
+        ? [{ id: 'auto', label: t.keyboardLanguage, alias: 'Automatic keyboard layout' }, ...names]
+        : names,
+    [keyboard, names, t.keyboardLanguage],
+  )
   const interfaces = useMemo(
     () => [
       { id: 'auto', label: t.auto },
@@ -501,12 +508,15 @@ function App({ initial }: { initial: Snapshot }) {
     if (locked || pending || preparing) return
     if (id === 'startRecording') void native.toggle().catch(issue)
     else if (id === 'file') void native.transcribe().catch(issue)
-    else if (id === 'device:' + prefs.device || id === 'lang:' + prefs.lang)
-      setMenuRevision((v) => v + 1)
+    else if (id === 'device:' + prefs.device) setMenuRevision((v) => v + 1)
+    else if (id === 'lang:auto') {
+      if (prefs.followKeyboard) setMenuRevision((v) => v + 1)
+      else void save({ followKeyboard: true })
+    } else if (id === 'lang:' + prefs.lang && !prefs.followKeyboard) setMenuRevision((v) => v + 1)
     else if (id.startsWith('device:')) void save({ device: id.slice(7) })
     else if (id.startsWith('lang:')) {
       const lang = id.slice(5)
-      if (installed.includes(lang)) void save({ lang })
+      if (installed.includes(lang)) void save({ lang, followKeyboard: false })
       else setPending(lang)
     }
   })
@@ -515,7 +525,15 @@ function App({ initial }: { initial: Snapshot }) {
     if (meter) return
     const labels = names.map(({ id, label }) => [id, languageFlag(id) + ' ' + label])
     void native.tray(labels, devices, menuBusy).catch(issue)
-  }, [names, devices, menuBusy, config.prefs.device, config.prefs.lang, menuRevision])
+  }, [
+    names,
+    devices,
+    menuBusy,
+    config.prefs.device,
+    config.prefs.lang,
+    config.prefs.followKeyboard,
+    menuRevision,
+  ])
   if (meter) return <Meter state={state} t={t} size={prefs.shortbar.size} />
 
   function save(changes: Partial<Preferences>) {
@@ -534,7 +552,8 @@ function App({ initial }: { initial: Snapshot }) {
         }))
       } catch (e) {
         if ('shortcut' in changes) throw e
-        if ('lang' in changes || 'device' in changes) setMenuRevision((v) => v + 1)
+        if ('lang' in changes || 'device' in changes || 'followKeyboard' in changes)
+          setMenuRevision((v) => v + 1)
         issue(e)
       } finally {
         setEdits((prev) => prev.filter((edit) => edit !== changes))
@@ -560,7 +579,7 @@ function App({ initial }: { initial: Snapshot }) {
       if (tab === 'models') {
         setConfig((c) => ({ ...c, installed }))
       } else {
-        await save({ lang: pending })
+        await save({ lang: pending, followKeyboard: false })
         setPreparing(true)
         await native.prepare()
       }
@@ -595,11 +614,15 @@ function App({ initial }: { initial: Snapshot }) {
     <Pick
       disabled={locked}
       label={t.language}
-      value={prefs.lang}
-      choose={(lang) => (installed.includes(lang) ? save({ lang }) : setPending(lang))}
+      value={prefs.followKeyboard ? 'auto' : prefs.lang}
+      choose={(lang) => {
+        if (lang === 'auto') void save({ followKeyboard: true })
+        else if (installed.includes(lang)) void save({ lang, followKeyboard: false })
+        else setPending(lang)
+      }}
       search={t}
       showFlag={tab === 'settings'}
-      options={names}
+      options={speechOptions}
     />
   )
   const mic = (
@@ -809,7 +832,9 @@ function App({ initial }: { initial: Snapshot }) {
             </div>
             <div className="source">
               <span className="flag" aria-hidden="true">
-                {languageFlag(prefs.lang)}
+                {languageFlag(
+                  live && state.lang ? state.lang : prefs.followKeyboard ? 'auto' : prefs.lang,
+                )}
               </span>
               {speech}
             </div>

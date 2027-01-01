@@ -24,6 +24,7 @@ export type Preferences = {
   device: string
   shortcut: string
   pushToTalk: boolean
+  followKeyboard: boolean
   typingSpeed: number
   shortbar: Bar
   interfaceLanguage: Locale | null
@@ -35,6 +36,7 @@ export type Snapshot = {
   prefs: Preferences
   locale: Locale
   platform: string
+  keyboard: boolean
   installed: string[]
   shortcuts: string[]
   bound: boolean
@@ -50,8 +52,16 @@ export type Recording = {
   message: Message | ''
   seconds: number
   level: number
+  lang: string
 }
-export const idle: Recording = { phase: 'idle', text: '', seconds: 0, level: 0, message: '' }
+export const idle: Recording = {
+  phase: 'idle',
+  text: '',
+  seconds: 0,
+  level: 0,
+  message: '',
+  lang: '',
+}
 
 export const native = {
   prepare: () => invoke<void>('prepare'),

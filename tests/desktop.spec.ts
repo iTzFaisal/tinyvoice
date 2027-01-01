@@ -3,9 +3,15 @@ import strings from '../src/locales.json' with { type: 'json' }
 import engine from '../engine.json' with { type: 'json' }
 import pkg from '../package.json' with { type: 'json' }
 
-async function desktop(page: Page, fragment = '', launch = '', micBlocked = false) {
+async function desktop(
+  page: Page,
+  fragment = '',
+  launch = '',
+  micBlocked = false,
+  keyboard = true,
+) {
   await page.addInitScript(
-    ({ launch, micBlocked, version }) => {
+    ({ launch, micBlocked, version, keyboard }) => {
       let micAllowed = !micBlocked
       const callbacks = new Map()
       const handlers = new Map()
@@ -16,6 +22,7 @@ async function desktop(page: Page, fragment = '', launch = '', micBlocked = fals
           interfaceLanguage: null as string | null,
           shortcut: 'Alt+Space',
           pushToTalk: false,
+          followKeyboard: false,
           typingSpeed: 40,
           shortbar: { size: 'medium', position: null },
           paste: true,
@@ -23,6 +30,7 @@ async function desktop(page: Page, fragment = '', launch = '', micBlocked = fals
           appUpdates: true,
         },
         platform: 'macos',
+        keyboard,
         version,
         release: null as string | null,
         installed: ['ru', 'en', 'uk'],
@@ -128,7 +136,7 @@ async function desktop(page: Page, fragment = '', launch = '', micBlocked = fals
       }
       Object.assign(window, { __TAURI_INTERNALS__: api })
     },
-    { launch, micBlocked, version: pkg.version },
+    { launch, micBlocked, version: pkg.version, keyboard },
   )
   await page.goto('/' + fragment)
   await page.waitForSelector(fragment ? '.pill' : 'main', { state: 'attached' })
@@ -240,6 +248,24 @@ test('all interfaces fit the minimum window', async ({ page }) => {
     )
     expect(overflow, locale).toEqual([])
   }
+  await page.evaluate(() => (window as any).__TAURI_INTERNALS__.emit('locale', 'en'))
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await page.getByRole('button', { name: strings.en.language }).click()
+  await page.getByRole('option', { name: strings.en.keyboardLanguage }).click()
+  const failures = await page.evaluate(async (locales) => {
+    const errors: string[] = []
+    for (const locale of locales) {
+      ;(window as any).__TAURI_INTERNALS__.emit('locale', locale)
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const overflow = ['main', 'footer', '.prompt', '.studio'].filter((s) => {
+        const el = document.querySelector(s)!
+        return el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
+      })
+      if (overflow.length) errors.push(locale + ':' + overflow.join(','))
+    }
+    return errors
+  }, Object.keys(strings))
+  expect(failures).toEqual([])
 })
 
 test('overlay shows level, timer and cancel', async ({ page }) => {
@@ -391,6 +417,122 @@ test('custom menus have keyboard navigation, search and accessible dismissal', a
   await expect(page.locator('.picker[aria-hidden="false"]')).toBeInViewport({ ratio: 1 })
   await page.locator('.wordmark').click()
   await expect(page.getByRole('listbox')).toHaveCount(0)
+})
+
+test('spoken language can follow the keyboard layout and falls back to the manual choice', async ({
+  page,
+}) => {
+  await desktop(page)
+  const language = page.getByRole('button', { name: strings.en.language })
+  await language.click()
+  await expect(page.getByRole('option').first()).toContainText(strings.en.keyboardLanguage)
+  await expect(page.getByRole('option')).toHaveCount(
+    engine.packs.flatMap((p) => p.languages).length + 1,
+  )
+  await page.getByRole('option', { name: strings.en.keyboardLanguage }).click()
+  await expect(language).toContainText(strings.en.keyboardLanguage)
+  await expect(page.locator('.source .flag')).toHaveText('🌐')
+  const selection = () =>
+    page.evaluate(async () => {
+      const { prefs } = await (window as any).__TAURI_INTERNALS__.invoke('snapshot')
+      return [prefs.followKeyboard, prefs.lang]
+    })
+  expect(await selection()).toEqual([true, 'en'])
+  await language.click()
+  await page.getByRole('option', { name: 'English' }).click()
+  expect(await selection()).toEqual([false, 'en'])
+  await language.click()
+  await page.getByRole('option', { name: strings.en.keyboardLanguage }).click()
+  await language.click()
+  await page.getByRole('option', { name: 'French' }).click()
+  await page.getByRole('button', { name: 'Download' }).click()
+  await expect(language).toHaveText('French')
+  expect(await selection()).toEqual([false, 'fr'])
+  await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.emit('recording', {
+      phase: 'listening',
+      text: '',
+      seconds: 2,
+      level: 0.4,
+      message: '',
+      lang: 'ru',
+    }),
+  )
+  await expect(page.locator('.source .flag')).toHaveText('🇷🇺')
+  await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.emit('recording', {
+      phase: 'idle',
+      text: '',
+      seconds: 0,
+      level: 0,
+      message: '',
+      lang: '',
+    }),
+  )
+})
+
+test('keyboard language option is hidden where the platform does not support it', async ({
+  page,
+}) => {
+  await desktop(page, '', '', false, false)
+  const language = page.getByRole('button', { name: strings.en.language })
+  await language.click()
+  await expect(page.getByRole('option')).toHaveCount(
+    engine.packs.flatMap((p) => p.languages).length,
+  )
+  await expect(page.getByRole('option', { name: strings.en.keyboardLanguage })).toHaveCount(0)
+})
+
+test('dictation bar shows the language in use without overflowing', async ({ page }) => {
+  await desktop(page, '#meter')
+  for (const [size, width, height] of [
+    ['small', 200, 78],
+    ['medium', 350, 84],
+    ['large', 446, 164],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate((size) => {
+      const api = (window as any).__TAURI_INTERNALS__
+      api.emit('shortbar', { size, position: null })
+      api.emit('recording', {
+        phase: 'listening',
+        level: 0.5,
+        seconds: 4,
+        message: '',
+        text: '',
+        lang: 'ar',
+      })
+    }, size)
+    const flag = page.locator('.pill .bar-flag')
+    await expect(flag).toHaveText('🇸🇦')
+    await expect(flag).toHaveAttribute('aria-label', 'Arabic')
+    expect(
+      await page
+        .locator('.pill')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+    ).toBe(true)
+  }
+})
+
+test('tray automatic language uses the fallback and switches back to manual', async ({ page }) => {
+  await desktop(page)
+  const action = (id: string) =>
+    page.evaluate((id) => (window as any).__TAURI_INTERNALS__.emit('tray-action', id), id)
+  const selection = () =>
+    page.evaluate(async () => {
+      const { prefs } = await (window as any).__TAURI_INTERNALS__.invoke('snapshot')
+      return [prefs.followKeyboard, prefs.lang]
+    })
+  await action('lang:auto')
+  await expect(page.getByRole('button', { name: strings.en.language })).toContainText(
+    strings.en.keyboardLanguage,
+  )
+  await expect.poll(selection).toEqual([true, 'en'])
+  await action('lang:en')
+  await expect.poll(selection).toEqual([false, 'en'])
+  await action('lang:auto')
+  await action('lang:ru')
+  await expect.poll(selection).toEqual([false, 'ru'])
 })
 
 test('tray controls language, microphone, recording and file actions', async ({ page }) => {

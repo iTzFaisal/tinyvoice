@@ -31,10 +31,21 @@ pub struct Status {
     seconds: u64,
     level: f32,
     message: &'static str,
+    lang: String,
 }
 
 fn send(app: &AppHandle, status: Status) {
     let _ = app.emit("recording", status);
+}
+
+fn resolve_language(prefs: &Preferences, installed: &[String], layout: Option<&str>) -> String {
+    if !prefs.follow_keyboard {
+        return prefs.lang.clone();
+    }
+    layout
+        .map(crate::language_code)
+        .filter(|code| installed.iter().any(|lang| lang == code))
+        .unwrap_or_else(|| prefs.lang.clone())
 }
 
 fn prepare(
@@ -77,6 +88,13 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
             _ => continue,
         };
         let preferences = state.prefs.lock().unwrap().clone();
+        let lang = if preferences.follow_keyboard && crate::keyboard::supported() {
+            let installed = models::installed(&app);
+            let layout = crate::keyboard::language_tag(&app);
+            resolve_language(&preferences, &installed, layout.as_deref())
+        } else {
+            preferences.lang.clone()
+        };
         let target = if preferences.paste
             && matches!(trigger, Trigger::Shortcut(_))
             && !app
@@ -93,17 +111,19 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
             &app,
             Status {
                 phase: "starting",
+                lang: lang.clone(),
                 ..Default::default()
             },
         );
         crate::shortbar::show(&app, preferences.shortbar);
         let from_mic = !matches!(trigger, Trigger::File(_));
-        let result = record(&app, &preferences, &commands, trigger, &mut cache);
+        let result = record(&app, &preferences, &lang, &commands, trigger, &mut cache);
         if escape {
             let _ = app.global_shortcut().unregister("Escape");
         }
         let mut done = Status {
             phase: "idle",
+            lang,
             ..Default::default()
         };
         match result {
@@ -191,15 +211,16 @@ fn preview(transcript: &Transcript) -> String {
 fn record(
     app: &AppHandle,
     prefs: &Preferences,
+    lang: &str,
     commands: &Receiver<Action>,
     mut trigger: Trigger,
     cache: &mut Option<(String, EngineModels)>,
 ) -> Result<Option<(String, Duration)>, &'static str> {
     if let Trigger::File(path) = trigger {
-        prepare(app, &prefs.lang, cache)?;
+        prepare(app, lang, cache)?;
         let mut session = Session::new(
             &cache.as_ref().unwrap().1.recognizer,
-            &prefs.lang,
+            lang,
             Default::default(),
         )
         .map_err(|_| "modelError")?;
@@ -227,6 +248,7 @@ fn record(
                         phase: "transcribing",
                         seconds: count / 16000,
                         text: preview(&transcript),
+                        lang: lang.into(),
                         ..Default::default()
                     },
                 );
@@ -251,13 +273,14 @@ fn record(
         app,
         Status {
             phase: "listening",
+            lang: lang.into(),
             ..Default::default()
         },
     );
-    prepare(app, &prefs.lang, cache)?;
+    prepare(app, lang, cache)?;
     let mut session = Session::new(
         &cache.as_ref().unwrap().1.recognizer,
-        &prefs.lang,
+        lang,
         Default::default(),
     )
     .map_err(|_| "modelError")?;
@@ -302,6 +325,7 @@ fn record(
                     text: preview(&transcript),
                     seconds: start.elapsed().as_secs(),
                     level: meter.take(),
+                    lang: lang.into(),
                     ..Default::default()
                 },
             );
@@ -314,6 +338,7 @@ fn record(
             phase: "transcribing",
             text: preview(&transcript),
             seconds: start.elapsed().as_secs().max(1),
+            lang: lang.into(),
             ..Default::default()
         },
     );
@@ -361,5 +386,41 @@ mod tests {
         assert!(Trigger::Hold.stop(Action::Release, true));
         assert!(Trigger::Hold.stop(Action::Cancel, true));
         assert!(Trigger::Shortcut(Instant::now()).stop(Action::Toggle, true));
+    }
+
+    #[test]
+    fn keyboard_layout_picks_installed_language_or_falls_back() {
+        let installed = vec!["en".to_string(), "ar".to_string()];
+        let manual = Preferences {
+            lang: "en".into(),
+            ..Default::default()
+        };
+        assert_eq!(resolve_language(&manual, &installed, Some("ar-SA")), "en");
+        let automatic = Preferences {
+            lang: "en".into(),
+            follow_keyboard: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_language(&automatic, &installed, Some("ar-SA")),
+            "ar"
+        );
+        assert_eq!(
+            resolve_language(&automatic, &installed, Some("fr-FR")),
+            "en"
+        );
+        assert_eq!(resolve_language(&automatic, &installed, None), "en");
+        assert_eq!(
+            resolve_language(
+                &Preferences {
+                    lang: "ar".into(),
+                    follow_keyboard: true,
+                    ..Default::default()
+                },
+                &installed,
+                Some("en-GB")
+            ),
+            "en"
+        );
     }
 }
