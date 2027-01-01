@@ -10,7 +10,7 @@ export type Strings = typeof locales.en
 export type Message = keyof Strings
 export type Tab =
   'dictate' | 'history' | 'statistics' | 'settings' | 'models' | 'cache' | 'shortbar'
-export type BarSize = 'small' | 'medium' | 'large'
+export type BarSize = 'small' | 'medium' | 'large' | 'compact'
 export type Bar = { size: BarSize; position: { x: number; y: number } | null }
 export type Space = {
   bundled: number
