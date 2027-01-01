@@ -22,6 +22,6 @@ The Website workflow deploys only the contents of `landing/dist` to GitHub Pages
 
 English is the fallback. Each language has a static entry page, an alternate language link, localized search and sharing metadata, and a 1440 × 756 JPEG in `share/`. Opening a language URL selects that translation and restores the clean root address in the browser. The language picker remembers the choice locally.
 
-The site reads public release and star data from GitHub and caches successful responses for ten minutes. The pinned packages in `platform.mjs` are available when the API cannot be reached. Update those defaults when shipping a new version. The IndexNow verification key is public by design.
+The site reads public release and star data from GitHub and caches successful responses for ten minutes. The download total includes every public release asset, including update manifests and signatures. Hover over the abbreviated count to see the full number. The pinned packages in `platform.mjs` are available when the API cannot be reached. Update those defaults when shipping a new version. The IndexNow verification key is public by design.
 
 The GRAM animation comes from Telegram and belongs to its creator. It uses the same asset as the desktop application. The QR code contains only the public wallet address. Font, icon, QR and Lottie licenses are in `assets/`.

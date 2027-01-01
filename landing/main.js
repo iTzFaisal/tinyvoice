@@ -1,8 +1,8 @@
 import { platform, installers } from './platform.mjs'
-import { languages, translations, seo, featureList } from './locales.mjs'
+import { languages, translations, seo, featureList, downloadLabel } from './locales.mjs'
 import { catalog } from './catalog.js'
 import { preview } from './preview.js'
-import { watchGitHub, formatStars } from './github.mjs'
+import { watchGitHub, formatCount } from './github.mjs'
 import { support } from './support.js'
 
 const $ = (query) => document.querySelector(query)
@@ -180,31 +180,47 @@ navigator.userAgentData
   })
   .catch(() => {})
 
+let downloads
+function renderDownloads(count) {
+  if (count === undefined) return
+  downloads = count
+  const link = $('.download-count')
+  link.querySelector('bdi').textContent = formatCount(count)
+  link.querySelector('span').textContent = downloadLabel(lang, count)
+  link.title = t.downloads + ' · ' + count.toLocaleString(lang)
+  link.setAttribute('aria-label', link.title)
+  link.hidden = false
+}
+
 let stars = Number($('#stars').textContent)
 function renderStars(count) {
   stars = count
   const label = t.stars + ' · ' + count.toLocaleString(lang)
-  $('#stars').textContent = formatStars(count)
+  $('#stars').textContent = formatCount(count)
   $('.github').setAttribute('aria-label', label)
   $('.github').title = label
 }
 renderStars(stars)
-watchGitHub(renderStars, (release) => {
-  $('#version').textContent = release.version
-  $('#release').href = release.href
-  available = release.packages
-  for (const link of $$('#packages a, #all-downloads a')) {
-    const pkg = available.find((item) => item.type === link.querySelector('em').textContent)
-    link.hidden = !pkg
-    if (pkg) link.href = pkg.href
-  }
-  const schema = $('script[type="application/ld+json"]')
-  schema.textContent = JSON.stringify({
-    ...JSON.parse(schema.textContent),
-    softwareVersion: release.version,
-  })
-  select()
-})
+watchGitHub(
+  renderStars,
+  (release) => {
+    $('#version').textContent = release.version
+    $('#release').href = release.href
+    available = release.packages
+    for (const link of $$('#packages a, #all-downloads a')) {
+      const pkg = available.find((item) => item.type === link.querySelector('em').textContent)
+      link.hidden = !pkg
+      if (pkg) link.href = pkg.href
+    }
+    const schema = $('script[type="application/ld+json"]')
+    schema.textContent = JSON.stringify({
+      ...JSON.parse(schema.textContent),
+      softwareVersion: release.version,
+    })
+    select()
+  },
+  renderDownloads,
+)
 support(t)
 function renderCatalog() {
   const display = (locale) => new Intl.DisplayNames(locale, { type: 'language' })
@@ -287,5 +303,6 @@ for (const option of $$('.locale'))
     select()
     resetPreview()
     renderStars(stars)
+    renderDownloads(downloads)
     $('.switcher button').focus({ preventScroll: true })
   }

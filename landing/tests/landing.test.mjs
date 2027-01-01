@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { installers, platform, packagesFor } from '../platform.mjs'
-import { formatStars, parseRelease, parseStars } from '../github.mjs'
-import { languages, seo, translations } from '../locales.mjs'
+import { formatCount, parseRelease, parseStars, totalDownloads } from '../github.mjs'
+import { languages, seo, translations, downloadLabel } from '../locales.mjs'
 
 test('Chooses a compatible desktop package or offers the manual selector', () => {
   assert.equal(platform({ platform: 'MacIntel' }).type, 'DMG')
@@ -22,8 +22,45 @@ test('Chooses a compatible desktop package or offers the manual selector', () =>
   assert.equal(platform({}), null)
 })
 
+test('Counts all public release files across pages and rejects incomplete data', async () => {
+  const release = { assets: [{ download_count: 4 }, { download_count: 3 }] }
+  const load = async (path) =>
+    path.endsWith('page=1') ? Array(100).fill(release) : [release, { ...release, draft: true }]
+  assert.equal(await totalDownloads(undefined, load), 707)
+  for (const value of [
+    null,
+    { message: 'Rate limited' },
+    [{}],
+    [{ assets: [{ download_count: -1 }] }],
+  ]) {
+    assert.equal(await totalDownloads(undefined, async () => value), null)
+  }
+})
+
+test('Formats download milestones and localized labels', () => {
+  assert.deepEqual([999, 1000, 1200, 15000, 999999, 1300000].map(formatCount), [
+    '999',
+    '1K',
+    '1.2K',
+    '15K',
+    '1M',
+    '1.3M',
+  ])
+  assert.deepEqual(
+    [1, 2, 11, 21, 112, 1201].map((n) => downloadLabel('ru', n)),
+    ['скачивание', 'скачивания', 'скачиваний', 'скачивание', 'скачиваний', 'скачиваний'],
+  )
+  for (const lang of Object.keys(languages)) {
+    assert.ok(downloadLabel(lang, 1200))
+    assert.ok(translations[lang].downloads)
+    const html = readFileSync('dist/' + lang + '/index.html', 'utf8')
+    assert.ok(html.includes('aria-label="' + translations[lang].downloads + '"'))
+    assert.ok(!html.includes('img.shields.io'))
+  }
+})
+
 test('Displays a short star count and rejects malformed responses', () => {
-  assert.deepEqual([0, 999, 1000, 1300, 12500, 1200000].map(formatStars), [
+  assert.deepEqual([0, 999, 1000, 1300, 12500, 1200000].map(formatCount), [
     '0',
     '999',
     '1K',

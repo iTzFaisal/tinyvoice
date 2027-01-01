@@ -27,6 +27,38 @@ const fields = [
   .split(' ')
 
 export const translations = {}
+const downloadForms = {
+  en: { one: 'download', other: 'downloads' },
+  ru: { one: 'скачивание', few: 'скачивания', other: 'скачиваний' },
+  es: { one: 'descarga', other: 'descargas' },
+  fr: { one: 'téléchargement', other: 'téléchargements' },
+  pt: { one: 'download', other: 'downloads' },
+  ar: { few: 'تنزيلات', other: 'تنزيل' },
+  id: { other: 'unduhan' },
+  zh: { other: '次下载' },
+  hi: { other: 'डाउनलोड' },
+  bn: { other: 'ডাউনলোড' },
+  ur: { other: 'ڈاؤن لوڈز' },
+}
+export function downloadLabel(locale, count) {
+  const forms = downloadForms[locale]
+  const plural = count < 1000 ? new Intl.PluralRules(locale).select(count) : 'other'
+  return forms[plural] || forms.other
+}
+
+const downloads = {
+  en: 'Total downloads of all GitHub release files',
+  ru: 'Всего скачиваний файлов из всех релизов GitHub',
+  zh: 'GitHub 所有发布文件的总下载次数',
+  hi: 'GitHub पर सभी रिलीज़ फ़ाइलों के कुल डाउनलोड',
+  es: 'Descargas totales de los archivos de todas las versiones de GitHub',
+  ar: 'إجمالي تنزيلات ملفات جميع الإصدارات على GitHub',
+  fr: 'Total des téléchargements des fichiers de toutes les versions sur GitHub',
+  bn: 'GitHub-এর সব রিলিজ ফাইলের মোট ডাউনলোড',
+  pt: 'Total de downloads dos arquivos de todas as versões no GitHub',
+  id: 'Total unduhan berkas dari semua rilis di GitHub',
+  ur: 'GitHub پر تمام ریلیز فائلوں کے کل ڈاؤن لوڈز',
+}
 export function featureList(t) {
   return [t.offline, t.keyTitle, t.barTitle, t.pasteTitle, t.fileTitle, t.statsTitle]
 }
@@ -36,6 +68,7 @@ function add(locale, lines) {
   if (values.length !== fields.length || values.some((value) => !value))
     throw new Error(locale + ': ' + values.length + '/' + fields.length)
   translations[locale] = Object.fromEntries(fields.map((key, i) => [key, values[i]]))
+  translations[locale].downloads = downloads[locale]
 }
 
 add(
