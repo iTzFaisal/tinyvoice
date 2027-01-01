@@ -26,7 +26,7 @@ jobs:
             runner: windows-latest
             bundles: nsis
           - name: Linux-x64
-            runner: ubuntu-24.04
+            runner: ubuntu-22.04
             bundles: deb,rpm,appimage
     runs-on: ${{ matrix.runner }}
     steps:
@@ -41,7 +41,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libxkbcommon-dev libssl-dev patchelf libfuse2t64
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libxkbcommon-dev libssl-dev patchelf libfuse2
       - run: npm ci
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: npm run check
@@ -70,6 +70,13 @@ jobs:
               fi
             done
           fi
+      - if: runner.os == 'Linux'
+        name: Check AppImage against the Ubuntu 22.04 glibc baseline
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE"/src-tauri/target/release/bundle/appimage/*.AppImage --appimage-extract >/dev/null
+          bash "$GITHUB_WORKSPACE/scripts/check-appimage.sh" squashfs-root
       - if: runner.os == 'macOS'
         name: Verify microphone access in the signed app
         run: |

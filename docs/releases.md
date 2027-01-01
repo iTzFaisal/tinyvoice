@@ -31,6 +31,8 @@ Tauri updater signatures are separate from operating system code signing. The de
 
 ## Release assets
 
+Build the Linux packages on Ubuntu 22.04. The desktop workflow checks the extracted AppImage executable and shared libraries for glibc requirements above 2.35. Before publishing, launch the AppImage offline on a clean Ubuntu 22.04 desktop and confirm that the main window opens.
+
 | Target in latest.json | Update package | New installation |
 | --- | --- | --- |
 | `darwin-aarch64` | `.app.tar.gz` | `.dmg` |
