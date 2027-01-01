@@ -2,8 +2,26 @@ pub fn supported() -> bool {
     cfg!(any(target_os = "windows", target_os = "macos"))
 }
 
+pub fn language_tag(app: &tauri::AppHandle) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::{sync::mpsc::sync_channel, time::Duration};
+        let (tx, rx) = sync_channel(1);
+        app.run_on_main_thread(move || {
+            let _ = tx.send(raw_language_tag());
+        })
+        .ok()?;
+        rx.recv_timeout(Duration::from_secs(1)).ok().flatten()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        raw_language_tag()
+    }
+}
+
 #[cfg(target_os = "windows")]
-pub fn language_tag() -> Option<String> {
+fn raw_language_tag() -> Option<String> {
     #[link(name = "User32")]
     unsafe extern "system" {
         fn GetForegroundWindow() -> usize;
@@ -30,7 +48,7 @@ pub fn language_tag() -> Option<String> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn language_tag() -> Option<String> {
+fn raw_language_tag() -> Option<String> {
     use std::ffi::{CStr, c_void};
     type CFType = *const c_void;
     const UTF8: u32 = 0x0800_0100;
@@ -71,6 +89,6 @@ pub fn language_tag() -> Option<String> {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-pub fn language_tag() -> Option<String> {
+fn raw_language_tag() -> Option<String> {
     None
 }

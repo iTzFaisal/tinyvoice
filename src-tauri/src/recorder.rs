@@ -90,7 +90,7 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
         let preferences = state.prefs.lock().unwrap().clone();
         let lang = if preferences.follow_keyboard && crate::keyboard::supported() {
             let installed = models::installed(&app);
-            let layout = crate::keyboard::language_tag();
+            let layout = crate::keyboard::language_tag(&app);
             resolve_language(&preferences, &installed, layout.as_deref())
         } else {
             preferences.lang.clone()
