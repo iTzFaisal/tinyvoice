@@ -31,6 +31,7 @@ export type Preferences = {
   paste: boolean
   updates: boolean
   appUpdates: boolean
+  showInMenuBar: boolean
 }
 export type Snapshot = {
   prefs: Preferences
@@ -77,6 +78,8 @@ export const native = {
   toggle: (cancel = false) => invoke<void>('toggle', { cancel }),
   copy: (text: string) => invoke<void>('copy', { text }),
   openAuthor: () => invoke<void>('open_author'),
+  checkForUpdates: () => invoke<void>('check_for_updates'),
+  quit: () => invoke<void>('quit'),
   tray: (labels: string[][], inputs: string[], busy: boolean) =>
     invoke<void>('refresh_tray', { labels, inputs, busy }),
   transcribe: () => invoke<void>('transcribe'),

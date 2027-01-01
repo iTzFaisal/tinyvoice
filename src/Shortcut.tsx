@@ -5,7 +5,6 @@ import { keys, native, useEvent, type Strings } from './native'
 function shortcutError(error: unknown) {
   switch (error) {
     case 'fnSystemConflict':
-    case 'fnFluidConflict':
     case 'fnPermission':
     case 'saveError':
       return error
@@ -51,12 +50,6 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
   const surface = useRef<HTMLButtonElement>(null)
   const preview = partial || choice || value
   const problem = error ?? (choice === 'Fn' && fnStatus !== 'available' ? fnStatus : undefined)
-  const source =
-    problem === 'fnSystemConflict'
-      ? 'macOS'
-      : problem === 'fnFluidConflict'
-        ? 'FluidVoice'
-        : undefined
   const options = mac ? [...presets, 'Fn'] : presets
 
   useEffect(() => {
@@ -117,7 +110,14 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
       return
     e.preventDefault()
     if (e.repeat || disabled) return
-    if (mac && (e.key === 'Fn' || e.code === 'Fn')) {
+    if (
+      mac &&
+      (e.key === 'Fn' || e.code === 'Fn') &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.shiftKey
+    ) {
       pick('Fn')
       return
     }
@@ -207,15 +207,19 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
           </div>
           {problem ? (
             <p role="alert">
-              {problem === 'fnPermission'
-                ? t.access
-                : problem === 'saveError'
-                  ? t.saveError
-                  : t.shortcutError}
-              {source && (
+              {problem === 'fnPermission' ? (
+                <button className="link" onClick={() => void native.access(true)}>
+                  {t.access}
+                </button>
+              ) : problem === 'saveError' ? (
+                t.saveError
+              ) : (
+                t.shortcutError
+              )}
+              {problem === 'fnSystemConflict' && (
                 <>
                   {' '}
-                  <bdi>({source})</bdi>
+                  <bdi>(macOS)</bdi>
                 </>
               )}
             </p>

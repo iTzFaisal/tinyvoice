@@ -44,6 +44,25 @@ pub fn configure(window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+fn notch_height() -> f64 {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSEvent, NSScreen};
+    let Some(main) = MainThreadMarker::new() else {
+        return 0.;
+    };
+    let point = NSEvent::mouseLocation();
+    for screen in NSScreen::screens(main).iter() {
+        let frame = screen.frame();
+        if (frame.origin.x..frame.origin.x + frame.size.width).contains(&point.x)
+            && (frame.origin.y..frame.origin.y + frame.size.height).contains(&point.y)
+        {
+            return screen.safeAreaInsets().top;
+        }
+    }
+    0.
+}
+
 pub fn place(window: &WebviewWindow, bar: Shortbar) {
     let app = window.app_handle();
     let display = app
@@ -55,22 +74,31 @@ pub fn place(window: &WebviewWindow, bar: Shortbar) {
         Size::Small => (200., 78.),
         Size::Medium => (350., 84.),
         Size::Large => (446., 164.),
-        Size::Compact => (270., 50.),
+        Size::Compact => (328., 44.),
     };
     if let Some(monitor) = display {
         let area = monitor.work_area();
         let scale = monitor.scale_factor();
         let compact = bar.size == Size::Compact;
-        let top_inset = ((area.position.y - monitor.position().y) as f64 / scale).max(0.);
-        let at_notch = compact && cfg!(target_os = "macos") && top_inset >= 28.;
-        let height = if at_notch { top_inset + 20. } else { height };
+        #[cfg(target_os = "macos")]
+        let top_inset = if compact { notch_height() } else { 0. };
+        #[cfg(not(target_os = "macos"))]
+        let top_inset = 0.;
+        let at_notch = top_inset > 0.;
+        let height = if at_notch { top_inset + 28. } else { height };
         let w = (width * scale).round() as u32;
         let h = (height * scale).round() as u32;
         #[cfg(target_os = "macos")]
         if let Ok(handle) = window.ns_window() {
-            use objc2_app_kit::NSWindow;
+            use objc2_app_kit::{NSFloatingWindowLevel, NSStatusWindowLevel, NSWindow};
             let native = handle.cast::<NSWindow>();
-            unsafe { (*native).setLevel(if at_notch { 25 } else { 3 }) };
+            unsafe {
+                (*native).setLevel(if at_notch {
+                    NSStatusWindowLevel
+                } else {
+                    NSFloatingWindowLevel
+                })
+            };
         }
         let x = if at_notch {
             axis(monitor.position().x, monitor.size().width, w, 0.5)
@@ -112,9 +140,11 @@ pub fn place(window: &WebviewWindow, bar: Shortbar) {
 
 pub fn show(app: &AppHandle, bar: Shortbar) {
     if let Some(window) = app.get_webview_window("meter") {
-        place(&window, bar);
-        let _ = window.emit("shortbar", bar);
-        let _ = window.show();
+        let _ = app.run_on_main_thread(move || {
+            place(&window, bar);
+            let _ = window.emit("shortbar", bar);
+            let _ = window.show();
+        });
     }
 }
 
@@ -123,7 +153,7 @@ pub fn drag_meter(
     window: WebviewWindow,
     state: tauri::State<AppState>,
 ) -> Result<(), &'static str> {
-    if window.label() != "meter" {
+    if window.label() != "meter" || state.prefs.lock().unwrap().shortbar.size == Size::Compact {
         return Err("saveError");
     }
     state.dragging.store(true, Ordering::Release);

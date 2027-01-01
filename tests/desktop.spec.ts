@@ -9,9 +9,10 @@ async function desktop(
   launch = '',
   micBlocked = false,
   keyboard = true,
+  platform = 'macos',
 ) {
   await page.addInitScript(
-    ({ launch, micBlocked, version, keyboard }) => {
+    ({ launch, micBlocked, version, keyboard, platform }) => {
       let micAllowed = !micBlocked
       const callbacks = new Map()
       const handlers = new Map()
@@ -28,8 +29,9 @@ async function desktop(
           paste: true,
           updates: true,
           appUpdates: true,
+          showInMenuBar: true,
         },
-        platform: 'macos',
+        platform,
         keyboard,
         version,
         release: null as string | null,
@@ -51,6 +53,9 @@ async function desktop(
             case 'plugin:event|listen':
               handlers.set(data.event, callbacks.get(data.handler))
               return data.handler
+            case 'plugin:event|unlisten':
+              callbacks.delete(data.eventId)
+              return
             case 'snapshot':
               return structuredClone(config)
             case 'access':
@@ -60,6 +65,12 @@ async function desktop(
               return micAllowed
             case 'refresh_tray':
               ;(window as any).tray = data
+              return
+            case 'check_for_updates':
+              api.emit('tray-status', 'checking')
+              return
+            case 'quit':
+              ;(window as any).quit = true
               return
             case 'transcribe':
               ;(window as any).file = true
@@ -95,6 +106,7 @@ async function desktop(
               if (data.pressed === Boolean((window as any).live)) return
               return api.invoke('toggle', { cancel: false })
             case 'save':
+              if ((window as any).failSave) throw 'saveError'
               if (data.prefs.shortcut === 'F7') throw 'shortcutError'
               if (data.prefs.interfaceLanguage !== config.prefs.interfaceLanguage)
                 config.locale = data.prefs.interfaceLanguage ?? (config.system || 'en')
@@ -137,9 +149,16 @@ async function desktop(
           }
         },
       }
-      Object.assign(window, { __TAURI_INTERNALS__: api })
+      Object.assign(window, {
+        __TAURI_INTERNALS__: api,
+        __TAURI_EVENT_PLUGIN_INTERNALS__: {
+          unregisterListener(event: string, id: number) {
+            if (handlers.get(event) === callbacks.get(id)) handlers.delete(event)
+          },
+        },
+      })
     },
-    { launch, micBlocked, version: pkg.version, keyboard },
+    { launch, micBlocked, version: pkg.version, keyboard, platform },
   )
   await page.goto('/' + fragment)
   await page.waitForSelector(fragment ? '.pill' : 'main', { state: 'attached' })
@@ -231,6 +250,47 @@ test('app updates show the staged version and can be disabled independently', as
   await page.getByLabel('Settings').click()
   await expect(appUpdates).not.toBeChecked()
   await expect(page.locator('.byline')).toContainText(`Version ${pkg.version}`)
+})
+
+test('macOS can hide and restore the menu icon without losing access to its actions', async ({
+  page,
+}) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const toggle = page.getByRole('switch', { name: strings.en.showInMenuBar })
+  await expect(toggle).toBeChecked()
+  await page.evaluate(() => {
+    ;(window as any).failSave = true
+  })
+  await toggle.click()
+  await expect(page.getByRole('status')).toHaveText(strings.en.saveError)
+  await expect(toggle).toBeChecked()
+  await page.evaluate(() => {
+    ;(window as any).failSave = false
+  })
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByText(/Spotlight/)).toBeVisible()
+  await page.getByLabel('Dictation').click()
+  await page.getByLabel('Settings').click()
+  await expect(toggle).not.toBeChecked()
+  await page.getByRole('button', { name: strings.en.file }).click()
+  expect(await page.evaluate(() => (window as any).file)).toBe(true)
+  await page.getByRole('button', { name: strings.en.check }).click()
+  await expect(page.getByRole('status')).toHaveText(strings.en.checking)
+  await page.getByRole('button', { name: strings.en.quit }).click()
+  expect(await page.evaluate(() => (window as any).quit)).toBe(true)
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect(page.getByText(/Spotlight/)).toHaveCount(0)
+})
+
+test('the menu bar switch and Fn preset stay macOS-only', async ({ page }) => {
+  await desktop(page, '', '', false, true, 'windows')
+  await page.getByLabel('Settings').click()
+  await expect(page.getByRole('switch', { name: strings.en.showInMenuBar })).toHaveCount(0)
+  await page.getByRole('button', { name: strings.en.shortcut, exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Fn', exact: true })).toHaveCount(0)
 })
 
 test('all interfaces fit the minimum window', async ({ page }) => {
@@ -400,7 +460,6 @@ test('Fn detects conflicts and saves after the key is available', async ({ page 
 
   for (const [issue, message] of [
     ['fnSystemConflict', `${strings.en.shortcutError} (macOS)`],
-    ['fnFluidConflict', `${strings.en.shortcutError} (FluidVoice)`],
     ['fnPermission', strings.en.access],
   ]) {
     await page.evaluate((code) => {
@@ -423,6 +482,14 @@ test('Fn detects conflicts and saves after the key is available', async ({ page 
   await expect(save).toBeEnabled()
   await save.click()
   await expect(edit).toHaveText('Fn')
+  const hold = page.getByRole('switch', { name: strings.en.pushToTalk })
+  await expect(hold).toBeChecked()
+  await expect(hold).toBeDisabled()
+  await edit.click()
+  await page.keyboard.press('F8')
+  await save.click()
+  await expect(hold).toBeEnabled()
+  await expect(hold).not.toBeChecked()
 })
 
 test('custom menus have keyboard navigation, search and accessible dismissal', async ({ page }) => {
@@ -467,7 +534,8 @@ test('spoken language can follow the keyboard layout and falls back to the manua
     engine.packs.flatMap((p) => p.languages).length + 1,
   )
   await page.getByRole('option', { name: strings.en.keyboardLanguage }).click()
-  await expect(language).toContainText(strings.en.keyboardLanguage)
+  await expect(language).toHaveText(strings.en.auto)
+  await expect(language).toHaveAttribute('title', strings.en.keyboardLanguage)
   await expect(page.locator('.source .flag')).toHaveText('🌐')
   const selection = () =>
     page.evaluate(async () => {
@@ -526,6 +594,8 @@ test('dictation bar shows the language in use without overflowing', async ({ pag
     ['small', 200, 78],
     ['medium', 350, 84],
     ['large', 446, 164],
+    ['compact', 328, 44],
+    ['compact', 328, 65],
   ] as const) {
     await page.setViewportSize({ width, height })
     await page.evaluate((size) => {
@@ -551,6 +621,52 @@ test('dictation bar shows the language in use without overflowing', async ({ pag
   }
 })
 
+test('top captions follow the newest words in both directions and clear between recordings', async ({
+  page,
+}) => {
+  await desktop(page, '#meter')
+  await page.setViewportSize({ width: 328, height: 65 })
+  const line = page.locator('.inline-caption')
+  for (const [lang, sample] of [
+    ['en', 'Coffee at five? '],
+    ['ar', 'هل نلتقي غداً؟ '],
+  ]) {
+    await page.evaluate(
+      ({ lang, sample }) => {
+        const api = (window as any).__TAURI_INTERNALS__
+        api.emit('locale', 'ru')
+        api.emit('shortbar', { size: 'compact', position: null })
+        api.emit('recording', {
+          phase: 'listening',
+          lang,
+          text: sample.repeat(16),
+          level: 0.4,
+          seconds: 12,
+          message: '',
+        })
+      },
+      { lang, sample },
+    )
+    await expect(line).toContainText(sample.trim())
+    await expect
+      .poll(() => line.evaluate((el) => el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft)))
+      .toBeLessThan(2)
+    expect(await line.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(37)
+  }
+  await expect(page.locator('.bar-flag')).toHaveAttribute('aria-label', 'Арабский')
+  await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.emit('recording', {
+      phase: 'starting',
+      text: '',
+      lang: 'en',
+      level: 0,
+      seconds: 0,
+      message: '',
+    }),
+  )
+  await expect(line).toHaveText(strings.ru.starting)
+})
+
 test('tray automatic language uses the fallback and switches back to manual', async ({ page }) => {
   await desktop(page)
   const action = (id: string) =>
@@ -561,9 +677,7 @@ test('tray automatic language uses the fallback and switches back to manual', as
       return [prefs.followKeyboard, prefs.lang]
     })
   await action('lang:auto')
-  await expect(page.getByRole('button', { name: strings.en.language })).toContainText(
-    strings.en.keyboardLanguage,
-  )
+  await expect(page.getByRole('button', { name: strings.en.language })).toHaveText(strings.en.auto)
   await expect.poll(selection).toEqual([true, 'en'])
   await action('lang:en')
   await expect.poll(selection).toEqual([false, 'en'])
@@ -599,7 +713,7 @@ test('models, downloaded packs, cache and GRAM donation', async ({ page }) => {
   await desktop(page)
   await page.getByLabel('Settings').click()
   const first = page.locator('.settings .setting-group').first()
-  await expect(first.locator('.row').last()).toContainText('Push to Talk')
+  await expect(first.getByRole('switch', { name: strings.en.pushToTalk })).toBeVisible()
   await page.getByRole('button', { name: 'Speech models' }).click()
   await expect(page.locator('.pack').first()).toContainText('English')
   await expect(page.locator('.pack').first().getByRole('button')).toHaveCount(0)
@@ -707,17 +821,12 @@ test('shortbar sizes, preview drag and reset persist', async ({ page }) => {
   await page.getByRole('button', { name: 'Reset position' }).click()
   await expect(page.getByRole('button', { name: 'Reset position' })).toBeDisabled()
   await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThan(before.y - 8)
-  await page.getByRole('button', { name: 'Small · Aa' }).click()
-  await expect(page.locator('.pill.compact .inline-caption')).toBeVisible()
+  await page.getByRole('button', { name: strings.en.compact, exact: true }).click()
   const caption = page.locator('.pill.compact .inline-caption')
-  await expect(caption).toHaveCSS('font-size', '9px')
-  const microphone = page.locator('.pill.compact .state-icon svg')
-  await expect(microphone).toHaveCSS('opacity', '1')
-  const icon = (await page.locator('.pill.compact .state-icon').boundingBox())!
-  const levels = (await page.locator('.pill.compact .notch-levels .levels').boundingBox())!
-  const line = (await caption.boundingBox())!
-  expect(icon.x + icon.width).toBeLessThan(levels.x)
-  expect(icon.y + icon.height).toBeLessThan(line.y)
+  await expect(caption).toBeVisible()
+  await expect(caption).toHaveCSS('font-size', '13px')
+  await expect(page.locator('.pill.compact .bar-flag')).toHaveText('🇬🇧')
+  await expect(page.getByRole('button', { name: 'Reset position' })).toBeDisabled()
   await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(before.y - 40)
   await expect.poll(() => page.evaluate(() => (window as any).live ?? false)).toBe(false)
 })
@@ -916,7 +1025,7 @@ test('waveform follows speech and settles during silence and recognition', async
   await expect(meter).toHaveCount(0)
 })
 
-test('all three overlay sizes keep the waveform and cancellation during recognition', async ({
+test('all overlay sizes keep the waveform and cancellation during recognition', async ({
   page,
 }) => {
   await page.clock.install()
@@ -925,6 +1034,8 @@ test('all three overlay sizes keep the waveform and cancellation during recognit
     ['small', 200, 78],
     ['medium', 350, 84],
     ['large', 446, 164],
+    ['compact', 328, 44],
+    ['compact', 328, 65],
   ] as const) {
     await page.setViewportSize({ width, height })
     await page.evaluate(
@@ -948,7 +1059,7 @@ test('all three overlay sizes keep the waveform and cancellation during recognit
       await expect(pill.getByLabel('Cancel')).toBeVisible()
       await expect(pill.locator('.spin')).toHaveCount(0)
       await expect(pill.locator('.levels path')).toHaveAttribute('d', /^M/)
-      await expect(pill.locator('time')).toHaveCount(size === 'small' ? 0 : 1)
+      await expect(pill.locator('time')).toHaveCount(size === 'small' || size === 'compact' ? 0 : 1)
       expect(
         await pill.evaluate(
           (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
@@ -1074,6 +1185,8 @@ test('overlay stays centered across fast finishes and cancels stale confirmation
     ['small', 200, 78],
     ['medium', 350, 84],
     ['large', 446, 164],
+    ['compact', 328, 44],
+    ['compact', 328, 65],
   ] as const) {
     await page.setViewportSize({ width, height })
     await page.evaluate((size) => {

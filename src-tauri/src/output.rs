@@ -19,7 +19,7 @@ impl Clipboard {
 }
 
 #[cfg(target_os = "macos")]
-pub fn target() -> Option<usize> {
+fn target() -> Option<usize> {
     objc2::rc::autoreleasepool(|_| {
         let pid = objc2_app_kit::NSWorkspace::sharedWorkspace()
             .frontmostApplication()?
@@ -29,7 +29,7 @@ pub fn target() -> Option<usize> {
 }
 
 #[cfg(target_os = "windows")]
-pub fn target() -> Option<usize> {
+fn target() -> Option<usize> {
     #[link(name = "User32")]
     unsafe extern "system" {
         fn GetForegroundWindow() -> usize;
@@ -39,7 +39,7 @@ pub fn target() -> Option<usize> {
 }
 
 #[cfg(target_os = "linux")]
-pub fn target() -> Option<usize> {
+fn target() -> Option<usize> {
     use x11rb::protocol::xproto::ConnectionExt;
     if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         return None;
@@ -84,34 +84,70 @@ pub fn access(prompt: bool) -> bool {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn can_post_events() -> bool {
-    #[link(name = "CoreGraphics", kind = "framework")]
-    unsafe extern "C" {
-        fn CGPreflightPostEventAccess() -> bool;
-    }
-    unsafe { CGPreflightPostEventAccess() }
+pub struct Target {
+    id: usize,
+    #[cfg(target_os = "macos")]
+    field: Field,
 }
 
-pub fn paste(original: Option<usize>, #[allow(unused_variables)] text: &str) -> Option<()> {
+#[cfg(target_os = "macos")]
+type Field = *const std::ffi::c_void;
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn tinyvoice_copy_focus(pid: i32) -> Field;
+    fn tinyvoice_check_focus(pid: i32, field: Field) -> bool;
+    fn tinyvoice_insert_selected_text(
+        pid: i32,
+        field: Field,
+        bytes: *const u8,
+        length: isize,
+    ) -> bool;
+    fn CGPreflightPostEventAccess() -> bool;
+    fn CFRelease(value: Field);
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Target {
+    fn drop(&mut self) {
+        if !self.field.is_null() {
+            unsafe { CFRelease(self.field) }
+        }
+    }
+}
+
+pub fn capture_target() -> Option<Target> {
+    let id = target()?;
+    Some(Target {
+        id,
+        #[cfg(target_os = "macos")]
+        field: unsafe { tinyvoice_copy_focus(id as i32) },
+    })
+}
+
+pub fn paste(original: Option<Target>, #[allow(unused_variables)] text: &str) -> Option<()> {
     let original = original?;
-    if target() != Some(original) {
+    if target() != Some(original.id) {
         return None;
     }
     #[cfg(target_os = "macos")]
-    {
-        unsafe extern "C" {
-            fn tinyvoice_insert_selected_text(pid: i32, bytes: *const u8, length: isize) -> bool;
+    unsafe {
+        let pid = original.id as i32;
+        if !CGPreflightPostEventAccess() {
+            return tinyvoice_insert_selected_text(
+                pid,
+                original.field,
+                text.as_ptr(),
+                text.len() as isize,
+            )
+            .then_some(());
         }
-        if !can_post_events() {
-            let pid = i32::try_from(original).ok()?;
-            let length = isize::try_from(text.len()).ok()?;
-            return unsafe { tinyvoice_insert_selected_text(pid, text.as_ptr(), length) }
-                .then_some(());
+        if !tinyvoice_check_focus(pid, original.field) {
+            return None;
         }
     }
     let mut input = keyboard(false)?;
-    if target() != Some(original) {
+    if target() != Some(original.id) {
         return None;
     }
     #[cfg(target_os = "macos")]

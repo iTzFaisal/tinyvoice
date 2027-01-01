@@ -58,11 +58,13 @@ struct Preferences {
     shortbar: shortbar::Shortbar,
     paste: bool,
     updates: bool,
-    #[serde(default = "app_updates_default", rename = "appUpdates")]
+    #[serde(default = "enabled", rename = "appUpdates")]
     app_updates: bool,
+    #[serde(default = "enabled", rename = "showInMenuBar")]
+    show_in_menu_bar: bool,
 }
 
-fn app_updates_default() -> bool {
+fn enabled() -> bool {
     true
 }
 
@@ -128,7 +130,8 @@ impl Default for Preferences {
             typing_speed: default_typing_speed(),
             shortbar: shortbar::Shortbar::default(),
             updates: true,
-            app_updates: app_updates_default(),
+            app_updates: true,
+            show_in_menu_bar: true,
             paste: std::env::var_os("WAYLAND_DISPLAY").is_none(),
         }
     }
@@ -350,11 +353,25 @@ fn save(
     if change {
         key.register(&app)?;
     }
-    if store(&state.path, &prefs).is_err() {
+    let visibility_changed =
+        cfg!(target_os = "macos") && current.show_in_menu_bar != prefs.show_in_menu_bar;
+    let persist = || {
+        if visibility_changed {
+            tray::set_visible(&app, prefs.show_in_menu_bar)?;
+        }
+        if store(&state.path, &prefs).is_err() {
+            if visibility_changed {
+                let _ = tray::set_visible(&app, current.show_in_menu_bar);
+            }
+            return Err("saveError");
+        }
+        Ok(())
+    };
+    if let Err(error) = persist() {
         if change {
             key.unregister(&app);
         }
-        return Err("saveError");
+        return Err(error);
     }
     if change {
         if was_bound && let Some(previous) = previous {
@@ -391,6 +408,10 @@ fn show(app: &AppHandle, tab: &str) {
         let _ = window.set_focus();
         let _ = window.emit("navigate", tab);
     }
+}
+
+fn open_on_launch(first: bool, bound: bool, mac: bool, show_in_menu_bar: bool) -> bool {
+    first || !bound || !mac || !show_in_menu_bar
 }
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
@@ -430,13 +451,19 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         store(&path, &prefs)?;
     }
     let bound = shortcut(&prefs.shortcut)?.register(app.handle()).is_ok();
+    let open = open_on_launch(
+        first,
+        bound,
+        cfg!(target_os = "macos"),
+        prefs.show_in_menu_bar,
+    );
     let (tx, rx) = mpsc::channel();
     app.manage(AppState {
         prefs: Mutex::new(prefs),
         path,
         tx,
         first,
-        first_window: AtomicBool::new(first || !bound || !cfg!(target_os = "macos")),
+        first_window: AtomicBool::new(open),
         bound: AtomicBool::new(bound),
         editing: AtomicBool::new(false),
         downloading: AtomicBool::new(false),
@@ -521,6 +548,8 @@ fn main() {
             shortbar::drag_meter,
             import::transcribe,
             tray::refresh_tray,
+            tray::check_for_updates,
+            tray::quit,
             statistics::statistics,
             statistics::clear_statistics,
             storage::storage,
@@ -617,10 +646,23 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_menu_or_unavailable_shortcut_always_opens_a_window() {
+        assert!(!open_on_launch(false, true, true, true));
+        assert!(open_on_launch(false, true, true, false));
+        assert!(open_on_launch(false, false, true, true));
+        assert!(open_on_launch(true, true, true, true));
+        assert!(open_on_launch(false, true, false, true));
+    }
+
+    #[test]
     fn upgrades_saved_settings_without_changing_model_preferences() {
         let old = r#"{"lang":"ru","english":false,"device":"USB","shortcut":"Alt+Space","paste":false,"updates":false}"#;
         let mut prefs: Preferences = serde_json::from_str(old).unwrap();
         assert!(prefs.app_updates);
+        assert!(prefs.show_in_menu_bar);
+        assert!(!prefs.follow_keyboard);
+        prefs.show_in_menu_bar = false;
+        prefs.follow_keyboard = true;
         assert!(!prefs.push_to_talk);
         assert_eq!(prefs.typing_speed, 40);
         prefs.typing_speed = 65;
@@ -633,6 +675,8 @@ mod tests {
         let saved: Preferences =
             serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
         assert!(!saved.app_updates);
+        assert!(!saved.show_in_menu_bar);
+        assert!(saved.follow_keyboard);
         assert!(saved.push_to_talk);
         assert_eq!(saved.typing_speed, 65);
         assert_eq!(saved.shortcut, "F8");

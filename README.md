@@ -60,11 +60,13 @@ The macOS build is ad hoc signed and has no Apple notarization. The Windows inst
 | Windows | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | System tray |
 | Linux | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Desktop tray on supported desktops |
 
-On macOS the first launch opens the main window. Subsequent launches start in the menu bar, with no Dock icon. Closing the window leaves the shortcut active. Choose **Open TinyVoice** in the menu bar to reach dictation, history, statistics and settings. The tray menu also lets you switch microphones and spoken languages, check for updates and quit.
+On macOS the first launch opens the main window. By default, subsequent launches start in the menu bar. Closing the window leaves the shortcut active. To hide the icon, turn off **Settings → Show in menu bar**. Open TinyVoice from Finder or Spotlight to return to the window. Settings includes **Check for Updates…** and **Quit**, plus **Transcribe File…** when the icon is hidden.
 
 If macOS blocks dictation, click **Allow microphone access** in TinyVoice. Permission prompts fade after five seconds. Reopen Settings to see any outstanding requests. If you previously denied access, this opens **System Settings → Privacy & Security → Microphone**. Enable TinyVoice, then return to the app and start dictation. You can check the input level while speaking and switch microphones at the bottom of the window.
 
 **Paste at cursor** uses the system clipboard. On macOS, choose **Allow Accessibility** in Settings to enable pasting. If the original target is no longer in front when dictation ends, the text stays on the clipboard. Starting with the on-screen microphone also copies the text for manual pasting.
+
+If macOS allows access to a text field but blocks the paste keystroke, TinyVoice can insert the transcript directly into the original field. This requires a writable, non-secure text field or text area that still has focus.
 
 On Wayland, TinyVoice uses clipboard mode. Global shortcuts depend on the desktop environment. If a shortcut is unavailable, pick another in Settings or use the microphone button.
 
@@ -76,15 +78,18 @@ Choose a key you rarely use. A global shortcut reserves that key in other apps w
 
 Turn on **Push to Talk** to record only while holding the shortcut or the microphone button. Releasing it ends the recording, even after a brief press. Leave this setting off to use both tap and hold.
 
+On macOS, choose **Fn** in the shortcut picker to dictate by holding the Fn or Globe key alone. Grant Accessibility access and set the system action for that key to **Do Nothing** in Keyboard settings. Wait for the bar to appear before speaking. TinyVoice ignores brief taps and discards Fn combinations. Choosing a different shortcut restores your previous Push to Talk setting.
+
 ### Dictation bar
 
-Open **Settings → Dictation bar** to pick a size and drag the preview into place. You can also drag the waveform during a recording. TinyVoice remembers the relative position on the display under your pointer. **Reset position** returns it to the bottom center.
+To see words appear as you speak, choose **Settings → Dictation bar → Large**. Drag the preview or the waveform during a recording to position the bar. TinyVoice remembers the relative position on the display under your pointer. **Reset position** returns it to the bottom center. **Top** pins a compact caption to the top of the display and preserves the other sizes’ saved position.
 
 | Size | Live controls |
 | --- | --- |
 | Small | Waveform, cancel and stop |
 | Medium | All the controls plus elapsed time |
 | Large | A streaming transcript above the controls |
+| Top | One line of live text, waveform, cancel and stop |
 
 <p align="center">
   <img src="docs/shortbar.png" width="47%" alt="The draggable large dictation bar preview with a streaming transcript.">
@@ -114,6 +119,8 @@ TinyVoice counts completed microphone dictations from the first use of this feat
 ## Languages and models
 
 **English, Russian and Ukrainian** share a 33.4 MB speech pack bundled with the app. A voice activity detector is included too. You can dictate in these languages offline from the first launch.
+
+On Windows and macOS, select **Automatic (keyboard language)** in the spoken language list or tray menu. TinyVoice reads the keyboard layout once per microphone recording. The flag on the bar shows the language in use. If the layout is unavailable or its pack is missing, TinyVoice uses your last manual choice. File imports always use that manual language. Choosing a specific language turns off keyboard matching.
 
 If your system language needs another pack, TinyVoice offers it on first launch and shows its size before you download it. You can also select a language marked with a down arrow at any time. A single download may unlock several languages.
 
@@ -148,12 +155,12 @@ The two switches in **Settings** are independent and enabled by default. Checks 
 
 | Setting | What happens |
 | --- | --- |
-| **Update the app automatically** | The packaged app downloads a newer stable release in the background. It checks the signature and version before showing **Installs on quit**. Quit TinyVoice from the tray to apply it. The next launch uses the new version. |
+| **Update the app automatically** | The packaged app downloads a newer stable release in the background. It checks the signature and version before showing **Installs on quit**. Choose **Quit** from the tray or from TinyVoice’s Settings on macOS to apply it. The next launch uses the new version. |
 | **Update models automatically** | TinyVoice checks installed speech models and the voice activity detector against the tinyasr catalog. It verifies compatibility before activation. A recording in progress keeps its current model. |
 
 Closing the window keeps TinyVoice running. Turning off app updates cancels an active download and discards a pending installation. Turning off model updates still allows you to add a language manually.
 
-Choose **Check for Updates…** in the tray to check manually. When automatic app updates are off, this checks availability without downloading anything. Versions earlier than 0.1.1 require a manual upgrade. The updater needs a published GitHub release with a signed package for your platform. If the feed is unavailable, dictation continues with your current version. See [Releasing TinyVoice](docs/releases.md) for signing and release instructions.
+Choose **Check for Updates…** from the tray or the Settings page in TinyVoice on macOS to check manually. When automatic app updates are off, this checks availability without downloading anything. Versions earlier than 0.1.1 require a manual upgrade. The updater needs a published GitHub release with a signed package for your platform. If the feed is unavailable, dictation continues with your current version. See [Releasing TinyVoice](docs/releases.md) for signing and release instructions.
 
 ## Privacy
 

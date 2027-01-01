@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import {
   CheckIcon as Check,
   HandTapIcon as HandTap,
+  AppWindowIcon,
+  FileAudioIcon,
+  PowerIcon,
   CaretLeftIcon as ChevronLeft,
   ChartBarIcon as ChartBar,
   ClipboardTextIcon as ClipboardPaste,
@@ -315,6 +318,7 @@ function App({ initial }: { initial: Snapshot }) {
     config.prefs,
   )
   const mac = platform === 'macos'
+  const fnHold = mac && prefs.shortcut === 'Fn'
   const t = translations(locale)
   const live = state.phase !== 'idle'
   const motion = useWaveMotion(state, !meter && tab === 'dictate' && !pending && !preparing)
@@ -534,7 +538,7 @@ function App({ initial }: { initial: Snapshot }) {
     config.prefs.followKeyboard,
     menuRevision,
   ])
-  if (meter) return <Meter state={state} t={t} size={prefs.shortbar.size} />
+  if (meter) return <Meter locale={locale} state={state} t={t} size={prefs.shortbar.size} />
 
   function save(changes: Partial<Preferences>) {
     setEdits((prev) => [...prev, changes])
@@ -623,7 +627,11 @@ function App({ initial }: { initial: Snapshot }) {
       search={t}
       showFlag={tab === 'settings'}
       options={speechOptions}
-    />
+    >
+      {prefs.followKeyboard && tab === 'dictate' ? (
+        <span dir="auto">{live && state.lang ? languageName(state.lang, locale) : t.auto}</span>
+      ) : null}
+    </Pick>
   )
   const mic = (
     <Pick
@@ -718,7 +726,7 @@ function App({ initial }: { initial: Snapshot }) {
                   onPointerDown={(e) => {
                     if (e.button !== 0 || !e.isPrimary) return
                     ignoreClick.current = false
-                    if (!prefs.pushToTalk || live) return
+                    if (!(fnHold || prefs.pushToTalk) || live) return
                     e.currentTarget.setPointerCapture(e.pointerId)
                     beginHold()
                   }}
@@ -732,7 +740,7 @@ function App({ initial }: { initial: Snapshot }) {
                       return
                     }
                     ignoreClick.current = false
-                    if (!prefs.pushToTalk || live) return
+                    if (!(fnHold || prefs.pushToTalk) || live) return
                     e.preventDefault()
                     beginHold()
                   }}
@@ -917,11 +925,31 @@ function App({ initial }: { initial: Snapshot }) {
             <Row label={t.pushToTalk} icon={<HandTap weight="fill" />} note={t.hold}>
               <Switch
                 label={t.pushToTalk}
-                disabled={locked}
-                value={prefs.pushToTalk}
+                disabled={locked || fnHold}
+                value={fnHold || prefs.pushToTalk}
                 toggle={() => save({ pushToTalk: !prefs.pushToTalk })}
               />
             </Row>
+            {mac && (
+              <Row
+                label={t.showInMenuBar}
+                icon={<AppWindowIcon weight="fill" />}
+                note={
+                  !prefs.showInMenuBar && (
+                    <>
+                      <bdi>{t.open}</bdi> · Finder / Spotlight
+                    </>
+                  )
+                }
+              >
+                <Switch
+                  disabled={locked}
+                  label={t.showInMenuBar}
+                  value={prefs.showInMenuBar}
+                  toggle={() => save({ showInMenuBar: !prefs.showInMenuBar })}
+                />
+              </Row>
+            )}
           </div>
           <Subpages t={t} go={setTab} />
           <div className="setting-group maintenance">
@@ -951,11 +979,34 @@ function App({ initial }: { initial: Snapshot }) {
               />
             </Row>
           </div>
+          {mac && (
+            <div className="setting-group app-actions">
+              {!prefs.showInMenuBar && (
+                <button
+                  className="link"
+                  disabled={locked}
+                  onClick={() => native.transcribe().catch(issue)}
+                >
+                  <FileAudioIcon />
+                  {t.file}
+                </button>
+              )}
+              <button className="link" onClick={() => native.checkForUpdates().catch(issue)}>
+                <RefreshCw />
+                {t.check}
+              </button>
+              <button className="link" disabled={locked} onClick={() => native.quit().catch(issue)}>
+                <PowerIcon />
+                {t.quit}
+              </button>
+            </div>
+          )}
           <Support t={t} copy={copy} version={config.version} />
         </section>
       )}
       {tab === 'shortbar' && (
         <BarSettings
+          locale={locale}
           t={t}
           bar={prefs.shortbar}
           save={(shortbar) => save({ shortbar })}

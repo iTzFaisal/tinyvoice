@@ -89,7 +89,7 @@ fn build(
             format!("lang:{code}"),
             name,
             true,
-            code == &prefs.lang,
+            !prefs.follow_keyboard && code == &prefs.lang,
             None::<&str>,
         )?;
         languages.append(&option)?;
@@ -133,6 +133,23 @@ pub fn refresh_tray(
     tray.set_menu(Some(menu)).map_err(|_| "saveError")
 }
 
+pub fn set_visible(app: &AppHandle, visible: bool) -> Result<(), &'static str> {
+    app.tray_by_id("tinyvoice")
+        .ok_or("saveError")?
+        .set_visible(visible)
+        .map_err(|_| "saveError")
+}
+
+#[tauri::command]
+pub fn check_for_updates(app: AppHandle) {
+    crate::releases::check(&app, true);
+}
+
+#[tauri::command]
+pub fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
 pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let prefs = app.state::<AppState>().prefs.lock().unwrap().clone();
     let tray = TrayIconBuilder::with_id("tinyvoice");
@@ -143,7 +160,8 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     } else {
         tray.icon(app.default_window_icon().unwrap().clone())
     };
-    tray.tooltip("TinyVoice")
+    let tray = tray
+        .tooltip("TinyVoice")
         .menu(&build(app.handle(), &prefs, &[], &[], false)?)
         .on_tray_icon_event(|tray, event| {
             if matches!(event, TrayIconEvent::Enter { .. }) {
@@ -153,12 +171,12 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         .on_menu_event(|app, event| {
             let id = event.id.as_ref();
             match id {
-                "quit" => app.exit(0),
+                "quit" => quit(app.clone()),
                 "open" => show(app, "dictate"),
                 "statistics" => show(app, "statistics"),
                 "check" => {
                     show(app, "settings");
-                    crate::releases::check(app, true);
+                    check_for_updates(app.clone());
                 }
                 "startRecording" | "file" => {
                     show(app, "dictate");
@@ -177,5 +195,8 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    if cfg!(target_os = "macos") && !prefs.show_in_menu_bar {
+        tray.set_visible(false)?;
+    }
     Ok(())
 }

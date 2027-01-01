@@ -1,9 +1,16 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react'
 import {
   ArrowsOutCardinalIcon,
   ArrowCounterClockwiseIcon,
   CheckIcon,
-  MicrophoneIcon,
   StopIcon,
   XIcon,
 } from '@phosphor-icons/react'
@@ -84,11 +91,13 @@ export function Meter({
   state,
   t,
   size,
+  locale,
   demo = false,
 }: {
   state: Recording
   t: Strings
   size: BarSize
+  locale: string
   demo?: boolean
 }) {
   const listening = state.phase === 'listening'
@@ -97,17 +106,34 @@ export function Meter({
   const active = state.phase !== 'idle'
   const motion = useWaveMotion(state, active)
   const status = state.phase === 'idle' ? '' : t[state.phase]
-  const compact = size === 'small'
+  const compact = size === 'small' || inline
   const last = useRef(state)
   useLayoutEffect(() => {
     if (active) last.current = state
   }, [active, state])
   const { text, seconds } = active ? state : last.current
   const language = state.lang || last.current.lang
+  const languageLabel = useMemo(
+    () => language && languageName(language, locale),
+    [language, locale],
+  )
   const caption = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (caption.current) caption.current.scrollLeft = caption.current.scrollWidth
-  }, [text, size])
+    const line = caption.current
+    if (!line) return
+    function followEnd(el: HTMLDivElement) {
+      const rtl = getComputedStyle(el).direction === 'rtl'
+      el.scrollLeft = rtl ? -el.scrollWidth : el.scrollWidth
+      el.style.maskImage =
+        el.scrollWidth > el.clientWidth
+          ? `linear-gradient(to ${rtl ? 'left' : 'right'}, transparent, black 14px)`
+          : ''
+    }
+    followEnd(line)
+    const resize = new ResizeObserver(() => followEnd(line))
+    resize.observe(line)
+    return () => resize.disconnect()
+  }, [text, size, status])
   const controls = (
     <>
       <button
@@ -119,14 +145,14 @@ export function Meter({
         <XIcon weight="bold" />
       </button>
       <Levels motion={motion} compact={compact} />
+      {inline && (
+        <div className="inline-caption" dir="auto" ref={caption}>
+          {text || status}
+        </div>
+      )}
       {!compact && <time>{duration(seconds)}</time>}
       {language && (
-        <span
-          className="flag bar-flag"
-          role="img"
-          title={languageName(language, 'en')}
-          aria-label={languageName(language, 'en')}
-        >
+        <span className="flag bar-flag" role="img" title={languageLabel} aria-label={languageLabel}>
           {languageFlag(language)}
         </span>
       )}
@@ -163,29 +189,9 @@ export function Meter({
           {text ? <VoiceText text={text} /> : <span dir="auto">{status}</span>}
         </div>
       )}
-      {inline ? (
-        <div className="bar-strip inline-strip" inert={!active} aria-hidden={!active}>
-          <button
-            className="icon state-icon"
-            aria-label={listening ? t.stop : status}
-            disabled={!listening}
-            tabIndex={demo ? -1 : 0}
-            onClick={() => !demo && native.toggle()}
-          >
-            {listening ? <MicrophoneIcon weight="fill" /> : <WaveMark />}
-          </button>
-          <div className="notch-levels">
-            <Levels motion={motion} compact />
-          </div>
-          <div className="inline-caption" ref={caption}>
-            <span dir="auto">{text}</span>
-          </div>
-        </div>
-      ) : (
-        <div className="bar-strip" inert={!active} aria-hidden={!active}>
-          {controls}
-        </div>
-      )}
+      <div className="bar-strip" inert={!active} aria-hidden={!active}>
+        {controls}
+      </div>
       {!active && state.message && (
         <span className="receipt" dir="auto">
           {state.message === 'copied' && <CheckIcon weight="bold" />}
@@ -201,7 +207,7 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x))
 type Point = { x: number; y: number }
 const center = { x: 0.5, y: 0.92 }
 
-function Demo({ size, t }: { size: BarSize; t: Strings }) {
+function Demo({ size, t, locale }: { size: BarSize; t: Strings; locale: string }) {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -230,19 +236,21 @@ function Demo({ size, t }: { size: BarSize; t: Strings }) {
     message: '',
     level: 0,
     seconds: tick < 0 ? 4 : Math.floor(tick * 0.07),
-    lang: 'en',
+    lang: locale,
   }
-  return <Meter t={t} state={state} size={size} demo />
+  return <Meter t={t} locale={locale} state={state} size={size} demo />
 }
 
 export function BarSettings({
   bar,
   t,
+  locale,
   save,
   locked,
 }: {
   bar: Bar
   t: Strings
+  locale: string
   save: (bar: Bar) => void
   locked: boolean
 }) {
@@ -301,12 +309,12 @@ export function BarSettings({
             onClick={() => save({ ...bar, size })}
           >
             <i className={'bar-shape ' + size} />
-            {size === 'compact' ? `${t.small} · Aa` : t[size]}
+            {t[size]}
           </button>
         ))}
       </div>
       <div className="landscape" dir="ltr">
-        <div className="demo-area">
+        <div className={docked ? 'demo-area docked' : 'demo-area'}>
           <div
             className="demo-drag"
             role="group"
@@ -342,7 +350,7 @@ export function BarSettings({
             }}
           >
             <div aria-hidden="true" inert>
-              <Demo t={t} key={bar.size} size={bar.size} />
+              <Demo t={t} locale={locale} key={bar.size} size={bar.size} />
             </div>
           </div>
         </div>

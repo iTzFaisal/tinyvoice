@@ -11,7 +11,7 @@ pub fn language_tag(app: &tauri::AppHandle) -> Option<String> {
             let _ = tx.send(raw_language_tag());
         })
         .ok()?;
-        rx.recv_timeout(Duration::from_secs(1)).ok().flatten()
+        rx.recv_timeout(Duration::from_millis(150)).ok().flatten()
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -34,13 +34,18 @@ fn raw_language_tag() -> Option<String> {
     }
     unsafe {
         let window = GetForegroundWindow();
-        let thread = if window == 0 {
-            0
-        } else {
-            GetWindowThreadProcessId(window, std::ptr::null_mut())
-        };
+        if window == 0 {
+            return None;
+        }
+        let thread = GetWindowThreadProcessId(window, std::ptr::null_mut());
+        if thread == 0 {
+            return None;
+        }
         let layout = GetKeyboardLayout(thread);
         let language = (layout & 0xffff) as u32;
+        if language == 0 {
+            return None;
+        }
         let mut buffer = [0u16; 85];
         let len = LCIDToLocaleName(language, buffer.as_mut_ptr(), buffer.len() as i32, 0);
         (len > 0).then(|| String::from_utf16_lossy(&buffer[..len as usize - 1]))

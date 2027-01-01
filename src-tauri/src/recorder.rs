@@ -18,6 +18,10 @@ pub enum Action {
     File(std::path::PathBuf),
     Down(Instant),
     Up(Instant),
+    #[cfg(target_os = "macos")]
+    FnStart,
+    #[cfg(target_os = "macos")]
+    FnCancel,
     Toggle,
     Hold,
     Release,
@@ -83,30 +87,32 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
             }
             Action::File(path) => Trigger::File(path),
             Action::Down(t) => Trigger::Shortcut(t),
+            #[cfg(target_os = "macos")]
+            Action::FnStart => Trigger::Shortcut(Instant::now()),
             Action::Toggle => Trigger::Toggle,
             Action::Hold => Trigger::Hold,
             _ => continue,
         };
         let preferences = state.prefs.lock().unwrap().clone();
-        let lang = if preferences.follow_keyboard && crate::keyboard::supported() {
-            let installed = models::installed(&app);
-            let layout = crate::keyboard::language_tag(&app);
-            resolve_language(&preferences, &installed, layout.as_deref())
-        } else {
-            preferences.lang.clone()
-        };
         let target = if preferences.paste
             && matches!(trigger, Trigger::Shortcut(_))
             && !app
                 .get_webview_window("main")
                 .is_some_and(|w| w.is_focused().unwrap_or(false))
         {
-            output::target()
+            output::capture_target()
         } else {
             None
         };
 
+        let from_mic = !matches!(trigger, Trigger::File(_));
         let escape = app.global_shortcut().register("Escape").is_ok();
+        let lang = if from_mic && preferences.follow_keyboard && crate::keyboard::supported() {
+            let layout = crate::keyboard::language_tag(&app);
+            resolve_language(&preferences, &models::installed(&app), layout.as_deref())
+        } else {
+            preferences.lang.clone()
+        };
         send(
             &app,
             Status {
@@ -116,7 +122,6 @@ pub fn run(app: AppHandle, commands: Receiver<Action>) {
             },
         );
         crate::shortbar::show(&app, preferences.shortbar);
-        let from_mic = !matches!(trigger, Trigger::File(_));
         let result = record(&app, &preferences, &lang, &commands, trigger, &mut cache);
         if escape {
             let _ = app.global_shortcut().unregister("Escape");
@@ -178,6 +183,15 @@ enum Trigger {
 }
 
 impl Trigger {
+    fn cancelled(&self, action: &Action) -> bool {
+        match action {
+            Action::Cancel => true,
+            #[cfg(target_os = "macos")]
+            Action::FnCancel => matches!(self, Self::Shortcut(_)),
+            _ => false,
+        }
+    }
+
     fn stop(&mut self, action: Action, push_to_talk: bool) -> bool {
         match action {
             Action::Up(end) => {
@@ -193,6 +207,8 @@ impl Trigger {
                 false
             }
             Action::Down(_) => matches!(self, Self::Toggle),
+            #[cfg(target_os = "macos")]
+            Action::FnStart | Action::FnCancel => false,
             Action::Release => matches!(self, Self::Hold),
             Action::Toggle | Action::Cancel => true,
             Action::Prepare(_) | Action::Hold | Action::Unload(_) | Action::File(_) => false,
@@ -300,7 +316,7 @@ fn record(
                 let _ = reply.send(Ok(()));
                 continue;
             }
-            if matches!(action, Action::Cancel) {
+            if trigger.cancelled(&action) {
                 return Ok(None);
             }
             if trigger.stop(action, prefs.push_to_talk || prefs.shortcut == "Fn") {
@@ -386,6 +402,26 @@ mod tests {
         assert!(Trigger::Hold.stop(Action::Release, true));
         assert!(Trigger::Hold.stop(Action::Cancel, true));
         assert!(Trigger::Shortcut(Instant::now()).stop(Action::Toggle, true));
+    }
+
+    #[test]
+    fn preview_includes_partial_speech_before_recognition_finishes() {
+        let transcript = Transcript {
+            text: "Привет".into(),
+            partial: "как дела".into(),
+        };
+        assert_eq!(preview(&transcript), "Привет как дела");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn fn_combinations_do_not_cancel_a_recording_started_from_the_window() {
+        for mut trigger in [Trigger::Toggle, Trigger::Hold] {
+            assert!(!trigger.stop(Action::FnStart, true));
+            assert!(!trigger.cancelled(&Action::FnCancel));
+            assert!(!trigger.stop(Action::Up(Instant::now()), true));
+        }
+        assert!(Trigger::Shortcut(Instant::now()).cancelled(&Action::FnCancel));
     }
 
     #[test]
