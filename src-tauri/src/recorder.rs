@@ -303,7 +303,7 @@ fn record(
             if matches!(action, Action::Cancel) {
                 return Ok(None);
             }
-            if trigger.stop(action, prefs.push_to_talk) {
+            if trigger.stop(action, prefs.push_to_talk || prefs.shortcut == "Fn") {
                 break 'listening;
             }
         }

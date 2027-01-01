@@ -88,6 +88,9 @@ async function desktop(
             case 'editing':
               ;(window as any).editing = data.active
               return
+            case 'check_fn_shortcut':
+              if ((window as any).fnShortcutIssue) throw (window as any).fnShortcutIssue
+              return
             case 'hold':
               if (data.pressed === Boolean((window as any).live)) return
               return api.invoke('toggle', { cancel: false })
@@ -386,6 +389,40 @@ test('single key, conflicted key, cancel and Push to Talk', async ({ page }) => 
   await expect(page.locator('h1')).toHaveText(strings.en.ready)
   await page.getByLabel('Settings').click()
   await expect(page.getByRole('switch', { name: 'Push to Talk' })).toBeChecked()
+})
+
+test('Fn detects conflicts and saves after the key is available', async ({ page }) => {
+  await desktop(page)
+  await page.getByLabel('Settings').click()
+  const edit = page.getByRole('button', { name: 'Shortcut', exact: true })
+  const fn = page.getByRole('button', { name: 'Fn', exact: true })
+  const save = page.getByRole('button', { name: 'Save' })
+
+  for (const [issue, message] of [
+    ['fnSystemConflict', `${strings.en.shortcutError} (macOS)`],
+    ['fnFluidConflict', `${strings.en.shortcutError} (FluidVoice)`],
+    ['fnPermission', strings.en.access],
+  ]) {
+    await page.evaluate((code) => {
+      ;(window as any).fnShortcutIssue = code
+    }, issue)
+    await edit.click()
+    await fn.click()
+    await expect(page.getByRole('alert')).toHaveText(message)
+    await expect(save).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(edit.locator('kbd')).toHaveText(['⌥', 'Space'])
+  }
+
+  await page.evaluate(() => {
+    ;(window as any).fnShortcutIssue = undefined
+  })
+  await edit.click()
+  await fn.click()
+  await expect(page.locator('.reserved')).toHaveText(strings.en.hold)
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(edit).toHaveText('Fn')
 })
 
 test('custom menus have keyboard navigation, search and accessible dismissal', async ({ page }) => {
