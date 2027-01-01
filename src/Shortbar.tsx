@@ -3,6 +3,7 @@ import {
   ArrowsOutCardinalIcon,
   ArrowCounterClockwiseIcon,
   CheckIcon,
+  MicrophoneIcon,
   StopIcon,
   XIcon,
 } from '@phosphor-icons/react'
@@ -83,6 +84,7 @@ export function Meter({
 }) {
   const listening = state.phase === 'listening'
   const large = size === 'large'
+  const inline = size === 'compact'
   const active = state.phase !== 'idle'
   const motion = useWaveMotion(state, active)
   const status = state.phase === 'idle' ? '' : t[state.phase]
@@ -92,6 +94,10 @@ export function Meter({
     if (active) last.current = state
   }, [active, state])
   const { text, seconds } = active ? state : last.current
+  const caption = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (caption.current) caption.current.scrollLeft = caption.current.scrollWidth
+  }, [text, size])
   const controls = (
     <>
       <button
@@ -126,7 +132,7 @@ export function Meter({
       dir="ltr"
       className={'pill ' + size + (large ? ' expanded' : '')}
       onMouseDown={(e) => {
-        if (!demo && e.button === 0 && !(e.target as Element).closest('button')) {
+        if (!demo && !inline && e.button === 0 && !(e.target as Element).closest('button')) {
           e.preventDefault()
           void native.drag().catch(() => {})
         }
@@ -137,9 +143,29 @@ export function Meter({
           {text ? <VoiceText text={text} /> : <span dir="auto">{status}</span>}
         </div>
       )}
-      <div className="bar-strip" inert={!active} aria-hidden={!active}>
-        {controls}
-      </div>
+      {inline ? (
+        <div className="bar-strip inline-strip" inert={!active} aria-hidden={!active}>
+          <button
+            className="icon state-icon"
+            aria-label={listening ? t.stop : status}
+            disabled={!listening}
+            tabIndex={demo ? -1 : 0}
+            onClick={() => !demo && native.toggle()}
+          >
+            {listening ? <MicrophoneIcon weight="fill" /> : <WaveMark />}
+          </button>
+          <div className="notch-levels">
+            <Levels motion={motion} compact />
+          </div>
+          <div className="inline-caption" ref={caption}>
+            <span dir="auto">{text}</span>
+          </div>
+        </div>
+      ) : (
+        <div className="bar-strip" inert={!active} aria-hidden={!active}>
+          {controls}
+        </div>
+      )}
       {!active && state.message && (
         <span className="receipt" dir="auto">
           {state.message === 'copied' && <CheckIcon weight="bold" />}
@@ -150,7 +176,7 @@ export function Meter({
   )
 }
 
-const variants: BarSize[] = ['small', 'medium', 'large']
+const variants: BarSize[] = ['small', 'medium', 'large', 'compact']
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 type Point = { x: number; y: number }
 const center = { x: 0.5, y: 0.92 }
@@ -201,9 +227,10 @@ export function BarSettings({
 }) {
   const [local, setLocal] = useState<Point>()
   const from = useRef<{ start: Point; pos: Point; free: Point; end: Point } | undefined>(undefined)
-  const current = local ?? bar.position ?? center
+  const docked = bar.size === 'compact'
+  const current = docked ? { x: 0.5, y: 0 } : (local ?? bar.position ?? center)
   function down(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0 || locked || !e.isPrimary) return
+    if (e.button !== 0 || locked || docked || !e.isPrimary) return
     const el = e.currentTarget
     const box = el.parentElement!.getBoundingClientRect()
     const rect = el.getBoundingClientRect()
@@ -237,7 +264,7 @@ export function BarSettings({
         <h1>{t.shortbar}</h1>
         <button
           className="link"
-          disabled={locked || !bar.position}
+          disabled={locked || docked || !bar.position}
           onClick={() => save({ ...bar, position: null })}
         >
           <ArrowCounterClockwiseIcon />
@@ -253,7 +280,7 @@ export function BarSettings({
             onClick={() => save({ ...bar, size })}
           >
             <i className={'bar-shape ' + size} />
-            {t[size]}
+            {size === 'compact' ? `${t.small} · Aa` : t[size]}
           </button>
         ))}
       </div>
@@ -262,8 +289,8 @@ export function BarSettings({
           <div
             className="demo-drag"
             role="group"
-            tabIndex={0}
-            aria-label={t.drag}
+            tabIndex={docked ? -1 : 0}
+            aria-label={docked ? t.shortbar : t.drag}
             style={{
               left: current.x * 100 + '%',
               top: current.y * 100 + '%',
@@ -282,7 +309,7 @@ export function BarSettings({
                 ArrowDown: [0, 1],
               }
               const dir = dirs[e.key]
-              if (locked || !dir) return
+              if (locked || docked || !dir) return
               e.preventDefault()
               save({
                 ...bar,
@@ -299,10 +326,12 @@ export function BarSettings({
           </div>
         </div>
       </div>
-      <p className="bar-hint">
-        <ArrowsOutCardinalIcon weight="bold" />
-        {t.drag}
-      </p>
+      {!docked && (
+        <p className="bar-hint">
+          <ArrowsOutCardinalIcon weight="bold" />
+          {t.drag}
+        </p>
+      )}
     </section>
   )
 }

@@ -12,6 +12,7 @@ pub enum Size {
     #[default]
     Medium,
     Large,
+    Compact,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -54,19 +55,38 @@ pub fn place(window: &WebviewWindow, bar: Shortbar) {
         Size::Small => (200., 78.),
         Size::Medium => (350., 84.),
         Size::Large => (446., 164.),
+        Size::Compact => (270., 50.),
     };
     if let Some(monitor) = display {
         let area = monitor.work_area();
         let scale = monitor.scale_factor();
+        let compact = bar.size == Size::Compact;
+        let top_inset = ((area.position.y - monitor.position().y) as f64 / scale).max(0.);
+        let at_notch = compact && cfg!(target_os = "macos") && top_inset >= 28.;
+        let height = if at_notch { top_inset + 20. } else { height };
         let w = (width * scale).round() as u32;
         let h = (height * scale).round() as u32;
-        let x = axis(
-            area.position.x,
-            area.size.width,
-            w,
-            bar.position.map_or(0.5, |p| p.x),
-        );
-        let y = if let Some(p) = bar.position {
+        #[cfg(target_os = "macos")]
+        if let Ok(handle) = window.ns_window() {
+            use objc2_app_kit::NSWindow;
+            let native = handle.cast::<NSWindow>();
+            unsafe { (*native).setLevel(if at_notch { 25 } else { 3 }) };
+        }
+        let x = if at_notch {
+            axis(monitor.position().x, monitor.size().width, w, 0.5)
+        } else {
+            let fraction = if compact {
+                0.5
+            } else {
+                bar.position.map_or(0.5, |p| p.x)
+            };
+            axis(area.position.x, area.size.width, w, fraction)
+        };
+        let y = if at_notch {
+            monitor.position().y
+        } else if compact {
+            area.position.y
+        } else if let Some(p) = bar.position {
             axis(area.position.y, area.size.height, h, p.y)
         } else {
             axis(

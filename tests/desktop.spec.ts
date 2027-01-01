@@ -509,7 +509,7 @@ test('shortbar sizes, preview drag and reset persist', async ({ page }) => {
   const open = () => page.getByRole('button', { name: 'Dictation bar' }).click()
   await open()
   await expect(page.locator('.pill.medium time')).toBeVisible()
-  await page.getByRole('button', { name: 'Small' }).click()
+  await page.getByRole('button', { name: 'Small', exact: true }).click()
   await expect(page.locator('.pill.small')).toBeVisible()
   await expect(page.locator('.pill time')).toHaveCount(0)
   await page.getByRole('button', { name: 'Large' }).click()
@@ -528,6 +528,18 @@ test('shortbar sizes, preview drag and reset persist', async ({ page }) => {
   await page.getByRole('button', { name: 'Reset position' }).click()
   await expect(page.getByRole('button', { name: 'Reset position' })).toBeDisabled()
   await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThan(before.y - 8)
+  await page.getByRole('button', { name: 'Small · Aa' }).click()
+  await expect(page.locator('.pill.compact .inline-caption')).toBeVisible()
+  const caption = page.locator('.pill.compact .inline-caption')
+  await expect(caption).toHaveCSS('font-size', '9px')
+  const microphone = page.locator('.pill.compact .state-icon svg')
+  await expect(microphone).toHaveCSS('opacity', '1')
+  const icon = (await page.locator('.pill.compact .state-icon').boundingBox())!
+  const levels = (await page.locator('.pill.compact .notch-levels .levels').boundingBox())!
+  const line = (await caption.boundingBox())!
+  expect(icon.x + icon.width).toBeLessThan(levels.x)
+  expect(icon.y + icon.height).toBeLessThan(line.y)
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(before.y - 40)
   await expect.poll(() => page.evaluate(() => (window as any).live ?? false)).toBe(false)
 })
 
