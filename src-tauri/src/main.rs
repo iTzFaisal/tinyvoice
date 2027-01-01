@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+#[cfg(target_os = "macos")]
+mod fn_key;
 mod import;
 mod models;
 mod output;
@@ -229,7 +231,41 @@ fn editing(state: State<AppState>, active: bool) {
     state.editing.store(active, Ordering::Release);
 }
 
-fn shortcut(value: &str) -> Result<Shortcut, &'static str> {
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Binding {
+    Global(Shortcut),
+    #[cfg(target_os = "macos")]
+    Fn,
+}
+
+impl Binding {
+    fn register(self, app: &AppHandle) -> Result<(), &'static str> {
+        match self {
+            Self::Global(key) => app
+                .global_shortcut()
+                .register(key)
+                .map_err(|_| "shortcutError"),
+            #[cfg(target_os = "macos")]
+            Self::Fn => fn_key::bind(app),
+        }
+    }
+
+    fn unregister(self, app: &AppHandle) {
+        match self {
+            Self::Global(key) => {
+                let _ = app.global_shortcut().unregister(key);
+            }
+            #[cfg(target_os = "macos")]
+            Self::Fn => fn_key::unbind(),
+        }
+    }
+}
+
+fn shortcut(value: &str) -> Result<Binding, &'static str> {
+    #[cfg(target_os = "macos")]
+    if value == "Fn" {
+        return Ok(Binding::Fn);
+    }
     let invalid = "shortcutError";
     if value.len() > 64 {
         return Err(invalid);
@@ -246,7 +282,15 @@ fn shortcut(value: &str) -> Result<Shortcut, &'static str> {
     {
         return Err(invalid);
     }
-    Ok(parsed)
+    Ok(Binding::Global(parsed))
+}
+
+#[tauri::command]
+fn check_fn_shortcut() -> Result<(), &'static str> {
+    #[cfg(target_os = "macos")]
+    return fn_key::check();
+    #[cfg(not(target_os = "macos"))]
+    Err("shortcutError")
 }
 
 #[tauri::command]
@@ -295,22 +339,20 @@ fn save(
         return Err("saveError");
     }
     let was_bound = state.bound.load(Ordering::Acquire);
-    let change = shortcut(&current.shortcut).ok() != Some(key)
-        || (!was_bound && state.editing.load(Ordering::Acquire));
+    let previous = shortcut(&current.shortcut).ok();
+    let change = previous != Some(key) || (!was_bound && state.editing.load(Ordering::Acquire));
     if change {
-        app.global_shortcut()
-            .register(key)
-            .map_err(|_| "shortcutError")?;
+        key.register(&app)?;
     }
     if store(&state.path, &prefs).is_err() {
         if change {
-            let _ = app.global_shortcut().unregister(key);
+            key.unregister(&app);
         }
         return Err("saveError");
     }
     if change {
-        if was_bound {
-            let _ = app.global_shortcut().unregister(current.shortcut.as_str());
+        if was_bound && let Some(previous) = previous {
+            previous.unregister(&app);
         }
         state.bound.store(true, Ordering::Release);
     }
@@ -378,10 +420,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if first {
         store(&path, &prefs)?;
     }
-    let bound = app
-        .global_shortcut()
-        .register(prefs.shortcut.as_str())
-        .is_ok();
+    let bound = shortcut(&prefs.shortcut)?.register(app.handle()).is_ok();
     let (tx, rx) = mpsc::channel();
     app.manage(AppState {
         prefs: Mutex::new(prefs),
@@ -465,6 +504,7 @@ fn main() {
             save,
             toggle,
             editing,
+            check_fn_shortcut,
             hold,
             install,
             devices,
@@ -536,6 +576,13 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn fn_is_a_standalone_shortcut() {
+        assert_eq!(shortcut("Fn"), Ok(Binding::Fn));
+        assert!(shortcut("Shift+Fn").is_err());
     }
 
     #[test]

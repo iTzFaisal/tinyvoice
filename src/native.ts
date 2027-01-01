@@ -62,6 +62,7 @@ export const native = {
   save: (prefs: Preferences) => invoke<Snapshot>('save', { prefs }),
   access: (prompt = false) => invoke<boolean>('access', { prompt }),
   editing: (active: boolean) => invoke<void>('editing', { active }),
+  checkFnShortcut: () => invoke<void>('check_fn_shortcut'),
   hold: (pressed: boolean) => invoke<void>('hold', { pressed }),
   toggle: (cancel = false) => invoke<void>('toggle', { cancel }),
   copy: (text: string) => invoke<void>('copy', { text }),

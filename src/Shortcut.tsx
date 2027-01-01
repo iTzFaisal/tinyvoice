@@ -1,6 +1,20 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { KeyboardIcon, PencilSimpleIcon } from '@phosphor-icons/react'
-import { keys, native, useEvent, type Strings, type Message } from './native'
+import { keys, native, useEvent, type Strings } from './native'
+
+function shortcutError(error: unknown) {
+  switch (error) {
+    case 'fnSystemConflict':
+    case 'fnFluidConflict':
+    case 'fnPermission':
+    case 'saveError':
+      return error
+    default:
+      return 'shortcutError'
+  }
+}
+
+type ShortcutError = ReturnType<typeof shortcutError>
 
 const modifiers = ['Control', 'Alt', 'Shift', 'Super']
 const named =
@@ -31,12 +45,38 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
   const [open, setOpen] = useState(false)
   const [choice, setChoice] = useState('')
   const [partial, setPartial] = useState('')
-  const [error, setError] = useState<Message>()
+  const [error, setError] = useState<ShortcutError>()
+  const [fnStatus, setFnStatus] = useState<ShortcutError | 'available'>()
   const dialog = useRef<HTMLDialogElement>(null)
   const surface = useRef<HTMLButtonElement>(null)
   const preview = partial || choice || value
+  const problem = error ?? (choice === 'Fn' && fnStatus !== 'available' ? fnStatus : undefined)
+  const source =
+    problem === 'fnSystemConflict'
+      ? 'macOS'
+      : problem === 'fnFluidConflict'
+        ? 'FluidVoice'
+        : undefined
+  const options = mac ? [...presets, 'Fn'] : presets
+
+  useEffect(() => {
+    if (!open || choice !== 'Fn') return
+    let current = true
+    void native.checkFnShortcut().then(
+      () => {
+        if (current) setFnStatus('available')
+      },
+      (error) => {
+        if (current) setFnStatus(shortcutError(error))
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [open, choice])
 
   function pick(key: string) {
+    if (key === 'Fn' && choice !== key) setFnStatus(undefined)
     setChoice(key)
     setPartial('')
     setError(undefined)
@@ -77,6 +117,10 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
       return
     e.preventDefault()
     if (e.repeat || disabled) return
+    if (mac && (e.key === 'Fn' || e.code === 'Fn')) {
+      pick('Fn')
+      return
+    }
     const result = chord(e)
     if (!result) {
       setPartial('')
@@ -89,13 +133,13 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
   }
 
   async function apply() {
-    if (!choice || disabled) return
+    if (!choice || disabled || (choice === 'Fn' && fnStatus !== 'available')) return
     surface.current?.focus()
     try {
       await save(choice)
       setOpen(false)
     } catch (err) {
-      setError(err === 'saveError' ? 'saveError' : 'shortcutError')
+      setError(shortcutError(err))
     }
   }
 
@@ -149,7 +193,7 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
             </span>
           </button>
           <div className="presets" dir="ltr">
-            {presets.map((id) => (
+            {options.map((id) => (
               <button
                 key={id}
                 tabIndex={0}
@@ -161,14 +205,26 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
               </button>
             ))}
           </div>
-          {error ? (
-            <p role="alert">{t[error]}</p>
+          {problem ? (
+            <p role="alert">
+              {problem === 'fnPermission'
+                ? t.access
+                : problem === 'saveError'
+                  ? t.saveError
+                  : t.shortcutError}
+              {source && (
+                <>
+                  {' '}
+                  <bdi>({source})</bdi>
+                </>
+              )}
+            </p>
           ) : (
             choice &&
             !choice.includes('+') && (
               <p className="reserved">
                 <KeyboardIcon />
-                {t.reserved}
+                {choice === 'Fn' ? t.hold : t.reserved}
               </p>
             )
           )}
@@ -179,7 +235,13 @@ export function Shortcut({ t, mac, value, presets, disabled, save }: Props) {
             <button
               className="primary"
               tabIndex={0}
-              disabled={disabled || !choice || !!partial || !!error}
+              disabled={
+                disabled ||
+                !choice ||
+                !!partial ||
+                !!problem ||
+                (choice === 'Fn' && fnStatus !== 'available')
+              }
               onClick={apply}
             >
               {t.save}
